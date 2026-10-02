@@ -53,15 +53,17 @@
           </div>
           <div class="map-container">
             <div class="map-grid"></div>
-            <div
-              v-for="station in stations"
-              :key="station.id"
-              class="station-marker"
-              :style="{ left: getStationX(station) + '%', top: getStationY(station) + '%' }"
-              @click="showStationDetail(station)"
-            >
-              <el-icon><Office /></el-icon>
-            </div>
+            <template v-for="station in stations" :key="station.id">
+              <div
+                v-if="getStationPosition(station)"
+                class="station-marker"
+                :style="{ left: getStationX(station) + '%', top: getStationY(station) + '%' }"
+                @click="showStationDetail(station)"
+              >
+                <el-icon><Office /></el-icon>
+              </div>
+            </template>
+            <el-empty v-if="stations.length && !stations.some(getStationPosition)" description="暂无电站定位信息" :image-size="70" />
           </div>
         </div>
       </el-col>
@@ -81,7 +83,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSave">保存</el-button>
+        <el-button type="primary" :loading="saving" :disabled="saving" @click="handleSave">保存</el-button>
       </template>
     </el-dialog>
 
@@ -101,7 +103,7 @@
       </el-form>
       <template #footer>
         <el-button @click="statusDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleStatusChange">确认</el-button>
+        <el-button type="primary" :loading="saving" :disabled="saving" @click="handleStatusChange">确认</el-button>
       </template>
     </el-dialog>
   </div>
@@ -111,13 +113,13 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '@/api'
-import { storage } from '@/store/storage'
 
 const stations = ref([])
 const dialogVisible = ref(false)
 const statusDialogVisible = ref(false)
 const dialogTitle = ref('添加电站')
 const isEdit = ref(false)
+const saving = ref(false)
 
 const stationForm = reactive({
   stationName: '',
@@ -143,13 +145,13 @@ const getStatusText = (status) => {
   return texts[status] || status
 }
 
+const getStationPosition = (station) => station.latitude !== null && station.latitude !== undefined && station.latitude !== '' && station.longitude !== null && station.longitude !== undefined && station.longitude !== '' && Number.isFinite(Number(station.latitude)) && Number.isFinite(Number(station.longitude))
+
 const getStationX = (station) => {
-  if (!station.latitude || !station.longitude) return Math.random() * 70 + 15
   return ((station.longitude + 180) % 360) / 360 * 100
 }
 
 const getStationY = (station) => {
-  if (!station.latitude || !station.longitude) return Math.random() * 70 + 15
   return (90 - station.latitude) / 180 * 100
 }
 
@@ -177,6 +179,8 @@ const showEditDialog = (row) => {
 }
 
 const handleSave = async () => {
+  if (saving.value) return
+  saving.value = true
   try {
     if (isEdit.value) {
       await api.stations.update(stationForm.id, stationForm)
@@ -188,7 +192,9 @@ const handleSave = async () => {
     dialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error('操作失败')
+    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+  } finally {
+    saving.value = false
   }
 }
 
@@ -202,13 +208,17 @@ const showStatusDialog = (row) => {
 }
 
 const handleStatusChange = async () => {
+  if (saving.value) return
+  saving.value = true
   try {
     await api.stations.updateStatus(statusForm.id, statusForm.newStatus)
     ElMessage.success('状态更新成功')
     statusDialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error('操作失败')
+    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+  } finally {
+    saving.value = false
   }
 }
 
@@ -228,16 +238,13 @@ const refreshData = async () => {
     const res = await api.stations.getAll()
     if (res.success) {
       stations.value = res.data || []
-      storage.save({ stations: stations.value })
     }
   } catch (error) {
-    console.error('Failed to fetch stations:', error)
+    ElMessage.error(error.response?.data?.message || error.message || '电站数据加载失败')
   }
 }
 
 onMounted(() => {
-  const savedData = storage.load()
-  if (savedData.stations) stations.value = savedData.stations
   refreshData()
 })
 </script>

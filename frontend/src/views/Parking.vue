@@ -109,7 +109,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSave">保存</el-button>
+        <el-button type="primary" :loading="saving" :disabled="saving" @click="handleSave">保存</el-button>
       </template>
     </el-dialog>
   </div>
@@ -120,12 +120,12 @@ import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as echarts from 'echarts'
 import api from '@/api'
-import { storage } from '@/store/storage'
 
 const parkingLots = ref([])
 const dialogVisible = ref(false)
 const dialogTitle = ref('添加停车点')
 const isEdit = ref(false)
+const saving = ref(false)
 const addMode = ref(false)
 const addMarkerPos = ref(null)
 const statisticsChartRef = ref(null)
@@ -231,6 +231,8 @@ const handleSave = async () => {
     ElMessage.warning('请输入停车点名称')
     return
   }
+  if (saving.value) return
+  saving.value = true
   try {
     // 不发送occupiedSpaces，因为后端会根据车辆动态计算
     const { occupiedSpaces, ...formData } = parkingForm
@@ -244,7 +246,9 @@ const handleSave = async () => {
     dialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error('操作失败')
+    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+  } finally {
+    saving.value = false
   }
 }
 
@@ -268,7 +272,7 @@ const refreshData = async () => {
     updateChart()
     updateParkingMarkers()
   } catch (error) {
-    console.error('Failed to fetch data:', error)
+    ElMessage.error(error.response?.data?.message || error.message || '停车点数据加载失败')
   }
 }
 

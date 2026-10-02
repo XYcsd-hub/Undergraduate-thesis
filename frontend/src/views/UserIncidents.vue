@@ -185,7 +185,7 @@
       </el-form>
       <template #footer>
         <el-button @click="violationAddDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleViolationSave">上报</el-button>
+        <el-button type="primary" :loading="saving" :disabled="saving" @click="handleViolationSave">上报</el-button>
       </template>
     </el-dialog>
 
@@ -277,7 +277,7 @@
       </el-form>
       <template #footer>
         <el-button @click="accidentAddDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleAccidentSave">上报</el-button>
+        <el-button type="primary" :loading="saving" :disabled="saving" @click="handleAccidentSave">上报</el-button>
       </template>
     </el-dialog>
 
@@ -346,9 +346,9 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh, Plus } from '@element-plus/icons-vue'
 import api from '@/api'
-import { storage } from '@/store/storage'
 
 const activeTab = ref('violations')
+const saving = ref(false)
 
 const violations = ref([])
 const violationSearchText = ref('')
@@ -515,6 +515,8 @@ const showViolationAddDialog = () => {
 }
 
 const handleViolationSave = async () => {
+  if (saving.value) return
+  saving.value = true
   try {
     await api.violations.create(violationForm)
     ElMessage.success('上报成功')
@@ -522,6 +524,8 @@ const handleViolationSave = async () => {
     refreshData()
   } catch (error) {
     ElMessage.error('上报失败')
+  } finally {
+    saving.value = false
   }
 }
 
@@ -545,6 +549,8 @@ const showAccidentAddDialog = () => {
 }
 
 const handleAccidentSave = async () => {
+  if (saving.value) return
+  saving.value = true
   try {
     await api.accidents.create(accidentForm)
     ElMessage.success('上报成功')
@@ -552,6 +558,8 @@ const handleAccidentSave = async () => {
     refreshData()
   } catch (error) {
     ElMessage.error('上报失败')
+  } finally {
+    saving.value = false
   }
 }
 
@@ -568,15 +576,13 @@ const refreshData = async () => {
     ])
     if (violationRes.success) {
       violations.value = violationRes.data || []
-      storage.save({ violations: violations.value })
     }
     if (accidentRes.success) {
       accidents.value = accidentRes.data || []
-      storage.save({ accidents: accidents.value })
     }
     ElMessage.success('数据已刷新')
   } catch (error) {
-    console.error('Failed to fetch data:', error)
+    ElMessage.error(error.response?.data?.message || error.message || '安全记录加载失败')
   }
 }
 
@@ -587,14 +593,11 @@ const loadVehicles = async () => {
       vehicles.value = res.data || []
     }
   } catch (error) {
-    console.error('Failed to fetch vehicles:', error)
+    ElMessage.error(error.response?.data?.message || error.message || '车辆选项加载失败')
   }
 }
 
 onMounted(() => {
-  const savedData = storage.load()
-  if (savedData.violations) violations.value = savedData.violations
-  if (savedData.accidents) accidents.value = savedData.accidents
   loadVehicles()
   refreshData()
 })

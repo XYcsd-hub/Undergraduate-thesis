@@ -1,0 +1,466 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/accidents"
+  },
+  {
+    "method": "POST",
+    "path": "/api/accidents"
+  },
+  {
+    "method": "GET",
+    "path": "/api/accidents/date-range"
+  },
+  {
+    "method": "GET",
+    "path": "/api/accidents/number/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/accidents/statistics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/accidents/status/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/accidents/vehicle/{}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/accidents/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/accidents/{}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/accidents/{}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/accidents/{}/status"
+  },
+  {
+    "method": "GET",
+    "path": "/api/batteries"
+  },
+  {
+    "method": "POST",
+    "path": "/api/batteries"
+  },
+  {
+    "method": "GET",
+    "path": "/api/batteries/health/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/batteries/low-health"
+  },
+  {
+    "method": "GET",
+    "path": "/api/batteries/number/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/batteries/station/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/batteries/statistics"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/batteries/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/batteries/{}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/batteries/{}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/batteries/{}/charge-cycle"
+  },
+  {
+    "method": "POST",
+    "path": "/api/batteries/{}/swap-to-station"
+  },
+  {
+    "method": "POST",
+    "path": "/api/batteries/{}/swap-to-vehicle"
+  },
+  {
+    "method": "GET",
+    "path": "/api/dashboard/area/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/dashboard/predict"
+  },
+  {
+    "method": "GET",
+    "path": "/api/dashboard/stats"
+  },
+  {
+    "method": "GET",
+    "path": "/api/dashboard/time-analysis"
+  },
+  {
+    "method": "GET",
+    "path": "/api/geofences"
+  },
+  {
+    "method": "POST",
+    "path": "/api/geofences"
+  },
+  {
+    "method": "GET",
+    "path": "/api/geofences/check-point"
+  },
+  {
+    "method": "GET",
+    "path": "/api/geofences/parking-violation"
+  },
+  {
+    "method": "GET",
+    "path": "/api/geofences/search"
+  },
+  {
+    "method": "GET",
+    "path": "/api/geofences/type/{}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/geofences/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/geofences/{}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/geofences/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/geofences/{}/statistics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/maintenance"
+  },
+  {
+    "method": "POST",
+    "path": "/api/maintenance"
+  },
+  {
+    "method": "GET",
+    "path": "/api/maintenance/date-range"
+  },
+  {
+    "method": "POST",
+    "path": "/api/maintenance/diagnose"
+  },
+  {
+    "method": "POST",
+    "path": "/api/maintenance/schedule"
+  },
+  {
+    "method": "GET",
+    "path": "/api/maintenance/type/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/maintenance/upcoming"
+  },
+  {
+    "method": "GET",
+    "path": "/api/maintenance/vehicle/{}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/maintenance/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/maintenance/{}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/maintenance/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/parking-lots"
+  },
+  {
+    "method": "POST",
+    "path": "/api/parking-lots"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/parking-lots/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/parking-lots/{}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/parking-lots/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/personnel"
+  },
+  {
+    "method": "POST",
+    "path": "/api/personnel"
+  },
+  {
+    "method": "GET",
+    "path": "/api/personnel/area/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/personnel/available/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/personnel/employee/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/personnel/statistics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/personnel/status/{}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/personnel/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/personnel/{}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/personnel/{}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/personnel/{}/status"
+  },
+  {
+    "method": "GET",
+    "path": "/api/stations"
+  },
+  {
+    "method": "POST",
+    "path": "/api/stations"
+  },
+  {
+    "method": "GET",
+    "path": "/api/stations/code/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/stations/status/{}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/stations/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/stations/{}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/stations/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/stations/{}/statistics"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/stations/{}/status"
+  },
+  {
+    "method": "GET",
+    "path": "/api/vehicles"
+  },
+  {
+    "method": "POST",
+    "path": "/api/vehicles"
+  },
+  {
+    "method": "GET",
+    "path": "/api/vehicles/area/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/vehicles/history/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/vehicles/low-battery"
+  },
+  {
+    "method": "GET",
+    "path": "/api/vehicles/number/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/vehicles/statistics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/vehicles/status/{}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/vehicles/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/vehicles/{}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/vehicles/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/vehicles/{}/history"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/vehicles/{}/location"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/vehicles/{}/status"
+  },
+  {
+    "method": "GET",
+    "path": "/api/violations"
+  },
+  {
+    "method": "POST",
+    "path": "/api/violations"
+  },
+  {
+    "method": "GET",
+    "path": "/api/violations/date-range"
+  },
+  {
+    "method": "GET",
+    "path": "/api/violations/number/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/violations/statistics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/violations/status/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/violations/type/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/violations/vehicle/{}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/violations/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/violations/{}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/violations/{}/handle"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/violations/{}/status"
+  },
+  {
+    "method": "GET",
+    "path": "/api/work-orders"
+  },
+  {
+    "method": "POST",
+    "path": "/api/work-orders"
+  },
+  {
+    "method": "GET",
+    "path": "/api/work-orders/date-range"
+  },
+  {
+    "method": "GET",
+    "path": "/api/work-orders/number/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/work-orders/personnel/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/work-orders/statistics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/work-orders/status/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/work-orders/type/{}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/work-orders/{}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/work-orders/{}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/work-orders/{}/accept"
+  },
+  {
+    "method": "POST",
+    "path": "/api/work-orders/{}/assign"
+  },
+  {
+    "method": "POST",
+    "path": "/api/work-orders/{}/cancel"
+  },
+  {
+    "method": "POST",
+    "path": "/api/work-orders/{}/complete"
+  },
+  {
+    "method": "POST",
+    "path": "/api/work-orders/{}/exception"
+  },
+  {
+    "method": "POST",
+    "path": "/api/work-orders/{}/start"
+  }
+]

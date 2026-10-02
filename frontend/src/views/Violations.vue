@@ -110,7 +110,7 @@
       </el-form>
       <template #footer>
         <el-button @click="addDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSave">保存</el-button>
+        <el-button type="primary" :loading="saving" :disabled="saving" @click="handleSave">保存</el-button>
       </template>
     </el-dialog>
 
@@ -173,7 +173,6 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '@/api'
-import { storage } from '@/store/storage'
 
 const violations = ref([])
 const vehicles = ref([])
@@ -183,6 +182,7 @@ const filterType = ref('')
 const addDialogVisible = ref(false)
 const handleDialogVisible = ref(false)
 const detailDialogVisible = ref(false)
+const saving = ref(false)
 const selectedViolation = ref(null)
 
 const violationForm = reactive({
@@ -273,6 +273,8 @@ const showAddDialog = () => {
 }
 
 const handleSave = async () => {
+  if (saving.value) return
+  saving.value = true
   try {
     await api.violations.create(violationForm)
     ElMessage.success('添加成功')
@@ -280,6 +282,8 @@ const handleSave = async () => {
     refreshData()
   } catch (error) {
     ElMessage.error('添加失败')
+  } finally {
+    saving.value = false
   }
 }
 
@@ -330,10 +334,9 @@ const refreshData = async () => {
     const res = await api.violations.getAll()
     if (res.success) {
       violations.value = res.data || []
-      storage.save({ violations: violations.value })
     }
   } catch (error) {
-    console.error('Failed to fetch violations:', error)
+    ElMessage.error(error.response?.data?.message || error.message || '违规记录加载失败')
   }
 }
 
@@ -344,13 +347,11 @@ const loadVehicles = async () => {
       vehicles.value = res.data || []
     }
   } catch (error) {
-    console.error('Failed to fetch vehicles:', error)
+    ElMessage.error(error.response?.data?.message || error.message || '车辆选项加载失败')
   }
 }
 
 onMounted(() => {
-  const savedData = storage.load()
-  if (savedData.violations) violations.value = savedData.violations
   loadVehicles()
   refreshData()
 })

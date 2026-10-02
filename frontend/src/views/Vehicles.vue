@@ -78,7 +78,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSave">保存</el-button>
+        <el-button type="primary" :loading="saving" :disabled="saving" @click="handleSave">保存</el-button>
       </template>
     </el-dialog>
 
@@ -104,7 +104,7 @@
       </el-form>
       <template #footer>
         <el-button @click="statusDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleStatusChange">确认变更</el-button>
+        <el-button type="primary" :loading="saving" :disabled="saving" @click="handleStatusChange">确认变更</el-button>
       </template>
     </el-dialog>
 
@@ -131,7 +131,6 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '@/api'
-import { storage } from '@/store/storage'
 
 const vehicles = ref([])
 const parkingLots = ref([])
@@ -142,6 +141,7 @@ const dialogVisible = ref(false)
 const statusDialogVisible = ref(false)
 const historyDialogVisible = ref(false)
 const isEdit = ref(false)
+const saving = ref(false)
 const dialogTitle = ref('添加车辆')
 
 const vehicleForm = reactive({
@@ -211,7 +211,6 @@ const refreshData = async () => {
     const resVehicles = await api.vehicles.getAll()
     if (resVehicles.success) {
       vehicles.value = resVehicles.data || []
-      storage.save({ vehicles: vehicles.value })
     }
     
     // 获取停车点数据
@@ -220,7 +219,7 @@ const refreshData = async () => {
       parkingLots.value = resParking.data || []
     }
   } catch (error) {
-    console.error('Failed to fetch data:', error)
+    ElMessage.error(error.response?.data?.message || error.message || '车辆数据加载失败')
   }
 }
 
@@ -244,6 +243,8 @@ const showEditDialog = (row) => {
 }
 
 const handleSave = async () => {
+  if (saving.value) return
+  saving.value = true
   try {
     if (isEdit.value) {
       await api.vehicles.update(vehicleForm.id, vehicleForm)
@@ -255,7 +256,9 @@ const handleSave = async () => {
     dialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error('操作失败')
+    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+  } finally {
+    saving.value = false
   }
 }
 
@@ -271,13 +274,17 @@ const showStatusDialog = (row) => {
 }
 
 const handleStatusChange = async () => {
+  if (saving.value) return
+  saving.value = true
   try {
     await api.vehicles.updateStatus(statusForm.id, statusForm.newStatus, statusForm.reason, 'admin')
     ElMessage.success('状态更新成功')
     statusDialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error('状态更新失败')
+    ElMessage.error(error.response?.data?.message || error.message || '状态更新失败')
+  } finally {
+    saving.value = false
   }
 }
 
@@ -312,10 +319,6 @@ const handleFilterChange = () => {
 }
 
 onMounted(() => {
-  const savedData = storage.load()
-  if (savedData.vehicles && savedData.vehicles.length > 0) {
-    vehicles.value = savedData.vehicles
-  }
   refreshData()
 })
 </script>

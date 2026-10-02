@@ -90,7 +90,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSave">保存</el-button>
+        <el-button type="primary" :loading="saving" :disabled="saving" @click="handleSave">保存</el-button>
       </template>
     </el-dialog>
 
@@ -113,7 +113,7 @@
       </el-form>
       <template #footer>
         <el-button @click="statusDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleStatusChange">确认</el-button>
+        <el-button type="primary" :loading="saving" :disabled="saving" @click="handleStatusChange">确认</el-button>
       </template>
     </el-dialog>
   </div>
@@ -123,7 +123,6 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '@/api'
-import { storage } from '@/store/storage'
 
 const personnel = ref([])
 const accounts = ref([])
@@ -133,6 +132,7 @@ const dialogVisible = ref(false)
 const statusDialogVisible = ref(false)
 const dialogTitle = ref('添加人员')
 const isEdit = ref(false)
+const saving = ref(false)
 
 const personnelForm = reactive({
   name: '',
@@ -192,22 +192,15 @@ const formatDate = (date) => {
   return new Date(date).toLocaleDateString('zh-CN')
 }
 
-const loadAccounts = () => {
-  const usersStr = localStorage.getItem('users')
-  if (usersStr) {
-    accounts.value = JSON.parse(usersStr)
-  } else {
-    accounts.value = [
-      { username: 'admin', name: '管理员', role: 'admin', password: '123456', createTime: '2024-01-01 10:00:00' },
-      { username: 'user1', name: '使用者', role: 'user', password: '123456', createTime: '2024-01-01 10:00:00' }
-    ]
-  }
+const loadAccounts = async () => {
+  const response = await api.accounts.getAll()
+  accounts.value = response.data || []
 }
 
 const showAddDialog = () => {
   isEdit.value = false
   dialogTitle.value = '添加人员'
-  loadAccounts()
+  loadAccounts().catch(() => ElMessage.error('账号加载失败'))
   Object.assign(personnelForm, {
     name: '',
     employeeNumber: '',
@@ -226,6 +219,8 @@ const showEditDialog = (row) => {
 }
 
 const handleSave = async () => {
+  if (saving.value) return
+  saving.value = true
   try {
     if (isEdit.value) {
       await api.personnel.update(personnelForm.id, personnelForm)
@@ -237,7 +232,9 @@ const handleSave = async () => {
     dialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error('操作失败')
+    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+  } finally {
+    saving.value = false
   }
 }
 
@@ -252,13 +249,17 @@ const showStatusDialog = (row) => {
 }
 
 const handleStatusChange = async () => {
+  if (saving.value) return
+  saving.value = true
   try {
     await api.personnel.updateStatus(statusForm.id, statusForm.newStatus)
     ElMessage.success('状态更新成功')
     statusDialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error('状态更新失败')
+    ElMessage.error(error.response?.data?.message || error.message || '状态更新失败')
+  } finally {
+    saving.value = false
   }
 }
 
@@ -278,17 +279,14 @@ const refreshData = async () => {
     const res = await api.personnel.getAll()
     if (res.success) {
       personnel.value = res.data || []
-      storage.save({ personnel: personnel.value })
     }
   } catch (error) {
-    console.error('Failed to fetch personnel:', error)
+    ElMessage.error(error.response?.data?.message || error.message || '人员数据加载失败')
   }
 }
 
 onMounted(() => {
-  const savedData = storage.load()
-  if (savedData.personnel) personnel.value = savedData.personnel
-  loadAccounts()
+  loadAccounts().catch(() => ElMessage.error('账号加载失败'))
   refreshData()
 })
 </script>

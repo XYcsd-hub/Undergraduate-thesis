@@ -107,6 +107,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
 import * as echarts from 'echarts'
+import { ElMessage } from 'element-plus'
 import api from '@/api'
 
 const stats = ref({
@@ -165,7 +166,7 @@ const refreshData = async () => {
     updateCharts()
     updateMapMarkers()
   } catch (error) {
-    console.error('Failed to refresh data:', error)
+    ElMessage.error(error.response?.data?.message || error.message || '首页数据加载失败')
   }
 }
 

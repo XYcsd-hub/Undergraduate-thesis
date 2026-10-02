@@ -90,10 +90,10 @@
         <el-table-column label="操作" fixed="right" width="300">
           <template #default="{ row }">
             <el-button v-if="row.status === 'PENDING'" size="small" type="primary" @click="showAssignDialog(row)">派单</el-button>
-            <el-button v-if="row.status === 'ASSIGNED'" size="small" type="success" @click="handleAccept(row)">接单</el-button>
-            <el-button v-if="row.status === 'ACCEPTED'" size="small" type="warning" @click="handleStart(row)">开始</el-button>
+            <el-button v-if="row.status === 'ASSIGNED'" size="small" type="success" :disabled="mutating" @click="handleAccept(row)">接单</el-button>
+            <el-button v-if="row.status === 'ACCEPTED'" size="small" type="warning" :disabled="mutating" @click="handleStart(row)">开始</el-button>
             <el-button v-if="row.status === 'EXECUTING'" size="small" type="success" @click="showCompleteDialog(row)">完成</el-button>
-            <el-button v-if="row.status !== 'COMPLETED' && row.status !== 'CANCELLED'" size="small" type="danger" @click="handleException(row)">异常</el-button>
+            <el-button v-if="row.status !== 'COMPLETED' && row.status !== 'CANCELLED'" size="small" type="danger" :disabled="mutating" @click="handleException(row)">异常</el-button>
             <el-button size="small" type="danger" plain @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -146,7 +146,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSave">保存</el-button>
+        <el-button type="primary" :loading="mutating" :disabled="mutating" @click="handleSave">保存</el-button>
       </template>
     </el-dialog>
 
@@ -168,7 +168,7 @@
       </el-form>
       <template #footer>
         <el-button @click="assignDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleAssign">确认分配</el-button>
+        <el-button type="primary" :loading="mutating" :disabled="mutating" @click="handleAssign">确认分配</el-button>
       </template>
     </el-dialog>
 
@@ -186,7 +186,7 @@
       </el-form>
       <template #footer>
         <el-button @click="completeDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleComplete">确认完成</el-button>
+        <el-button type="primary" :loading="mutating" :disabled="mutating" @click="handleComplete">确认完成</el-button>
       </template>
     </el-dialog>
   </div>
@@ -196,12 +196,12 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '@/api'
-import { storage } from '@/store/storage'
 
 const workOrders = ref([])
 const personnel = ref([])
 const parkingLots = ref([])
 const searchText = ref('')
+const mutating = ref(false)
 const filterStatus = ref('')
 const filterType = ref('')
 const dialogVisible = ref(false)
@@ -312,6 +312,8 @@ const showAddDialog = () => {
 }
 
 const handleSave = async () => {
+  if (mutating.value) return
+  mutating.value = true
   try {
     // 将停车点ID转换为名称保存到后端
     const saveData = { ...workOrderForm }
@@ -328,7 +330,9 @@ const handleSave = async () => {
     dialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error('创建失败')
+    ElMessage.error(error.response?.data?.message || error.message || '创建失败')
+  } finally {
+    mutating.value = false
   }
 }
 
@@ -342,33 +346,45 @@ const showAssignDialog = (row) => {
 }
 
 const handleAssign = async () => {
+  if (mutating.value) return
+  mutating.value = true
   try {
     await api.workOrders.assign(assignForm.id, assignForm.personnelId)
     ElMessage.success('派单成功')
     assignDialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error('派单失败')
+    ElMessage.error(error.response?.data?.message || error.message || '派单失败')
+  } finally {
+    mutating.value = false
   }
 }
 
 const handleAccept = async (row) => {
+  if (mutating.value) return
+  mutating.value = true
   try {
     await api.workOrders.accept(row.id)
     ElMessage.success('已接单')
     refreshData()
   } catch (error) {
-    ElMessage.error('接单失败')
+    ElMessage.error(error.response?.data?.message || error.message || '接单失败')
+  } finally {
+    mutating.value = false
   }
 }
 
 const handleStart = async (row) => {
+  if (mutating.value) return
+  mutating.value = true
   try {
     await api.workOrders.start(row.id)
     ElMessage.success('已开始执行')
     refreshData()
   } catch (error) {
-    ElMessage.error('操作失败')
+    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+  } finally {
+    mutating.value = false
   }
 }
 
@@ -383,28 +399,35 @@ const showCompleteDialog = (row) => {
 }
 
 const handleComplete = async () => {
+  if (mutating.value) return
+  mutating.value = true
   try {
     await api.workOrders.complete(completeForm.id, completeForm.evaluation, completeForm.rating)
     ElMessage.success('工单已完成')
     completeDialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error('操作失败')
+    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+  } finally {
+    mutating.value = false
   }
 }
 
 const handleException = async (row) => {
+  if (mutating.value) return
   try {
-    await ElMessageBox.prompt('请输入异常原因', '异常处理', {
+    const { value: reason } = await ElMessageBox.prompt('请输入异常原因', '异常处理', {
       confirmButtonText: '确认',
       cancelButtonText: '取消'
     })
-    const reason = '用户输入的原因'
+    mutating.value = true
     await api.workOrders.exception(row.id, reason)
     ElMessage.success('已记录异常')
     refreshData()
   } catch (error) {
     if (error !== 'cancel') ElMessage.error('操作失败')
+  } finally {
+    mutating.value = false
   }
 }
 
@@ -440,19 +463,12 @@ const refreshData = async () => {
     if (personnelRes.success) personnel.value = personnelRes.data || []
     if (parkingRes.success) parkingLots.value = parkingRes.data || []
 
-    storage.save({
-      workOrders: workOrders.value,
-      personnel: personnel.value
-    })
   } catch (error) {
-    console.error('Failed to fetch data:', error)
+    ElMessage.error(error.response?.data?.message || error.message || '工单数据加载失败')
   }
 }
 
 onMounted(() => {
-  const savedData = storage.load()
-  if (savedData.workOrders) workOrders.value = savedData.workOrders
-  if (savedData.personnel) personnel.value = savedData.personnel
 
   refreshData()
 })

@@ -140,7 +140,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSave">保存</el-button>
+        <el-button type="primary" :loading="saving" :disabled="saving" @click="handleSave">保存</el-button>
       </template>
     </el-dialog>
 
@@ -208,13 +208,13 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '@/api'
-import { storage } from '@/store/storage'
 
 const accidents = ref([])
 const searchText = ref('')
 const filterStatus = ref('')
 const filterType = ref('')
 const dialogVisible = ref(false)
+const saving = ref(false)
 const detailDialogVisible = ref(false)
 const dialogTitle = ref('记录事故')
 const isEdit = ref(false)
@@ -307,6 +307,8 @@ const showEditDialog = (row) => {
 }
 
 const handleSave = async () => {
+  if (saving.value) return
+  saving.value = true
   try {
     if (isEdit.value) {
       await api.accidents.update(accidentForm.id, accidentForm)
@@ -319,6 +321,8 @@ const handleSave = async () => {
     refreshData()
   } catch (error) {
     ElMessage.error('操作失败')
+  } finally {
+    saving.value = false
   }
 }
 
@@ -359,16 +363,13 @@ const refreshData = async () => {
     const res = await api.accidents.getAll()
     if (res.success) {
       accidents.value = res.data || []
-      storage.save({ accidents: accidents.value })
     }
   } catch (error) {
-    console.error('Failed to fetch accidents:', error)
+    ElMessage.error(error.response?.data?.message || error.message || '事故记录加载失败')
   }
 }
 
 onMounted(() => {
-  const savedData = storage.load()
-  if (savedData.accidents) accidents.value = savedData.accidents
   refreshData()
 })
 </script>

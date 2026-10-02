@@ -24,18 +24,13 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="password" label="密码" width="150">
-          <template #default="{ row }">
-            ********
-          </template>
-        </el-table-column>
         <el-table-column prop="createTime" label="创建时间" width="180" />
         <el-table-column label="操作" fixed="right" width="200">
           <template #default="{ row }">
             <el-button type="primary" size="small" @click="handleEdit(row)">
               <el-icon><Edit /></el-icon> 编辑
             </el-button>
-            <el-button type="danger" size="small" @click="handleDelete(row)" :disabled="row.username === 'admin'">
+            <el-button type="danger" size="small" @click="handleDelete(row)">
               <el-icon><Delete /></el-icon> 删除
             </el-button>
           </template>
@@ -58,26 +53,31 @@
           </el-select>
         </el-form-item>
         <el-form-item label="密码" prop="password">
-          <el-input v-model="form.password" type="password" placeholder="请输入密码" show-password />
+          <el-input v-model="form.password" type="password" :placeholder="isEdit ? '留空表示不修改密码' : '请输入密码'" show-password />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmit">确定</el-button>
+        <el-button type="primary" :loading="submitting" :disabled="submitting" @click="handleSubmit">确定</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Edit, Delete, SwitchButton } from '@element-plus/icons-vue'
+import api from '@/api'
+import { clearSession, currentUser, setCurrentUser } from '@/store/session'
+import { useRouter } from 'vue-router'
 
 const accounts = ref([])
 const dialogVisible = ref(false)
 const formRef = ref(null)
 const isEdit = ref(false)
+const submitting = ref(false)
+const router = useRouter()
 
 const defaultForm = {
   username: '',
@@ -92,26 +92,18 @@ const rules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
   role: [{ required: true, message: '请选择角色', trigger: 'change' }],
-  password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
+  password: [{ validator: (rule, value, callback) => (isEdit.value && !value) || (value && value.length >= 6) ? callback() : callback(new Error(isEdit.value ? '密码长度不能少于6位' : '请输入至少6位密码')), trigger: 'blur' }]
 }
 
 const dialogTitle = computed(() => isEdit.value ? '编辑账号' : '添加账号')
 
-const loadAccounts = () => {
-  const usersStr = localStorage.getItem('users')
-  if (usersStr) {
-    accounts.value = JSON.parse(usersStr)
-  } else {
-    accounts.value = [
-      { username: 'admin', name: '管理员', role: 'admin', password: '123456', createTime: '2024-01-01 10:00:00' },
-      { username: 'user1', name: '使用者', role: 'user', password: '123456', createTime: '2024-01-01 10:00:00' }
-    ]
-    saveAccounts()
+const loadAccounts = async () => {
+  try {
+    const response = await api.accounts.getAll()
+    accounts.value = response.data || []
+  } catch (error) {
+    ElMessage.error(error.response?.data?.message || error.message || '账号加载失败')
   }
-}
-
-const saveAccounts = () => {
-  localStorage.setItem('users', JSON.stringify(accounts.value))
 }
 
 const handleAdd = () => {
@@ -123,10 +115,11 @@ const handleAdd = () => {
 const handleEdit = (row) => {
   isEdit.value = true
   Object.assign(form, {
+    id: row.id,
     username: row.username,
     name: row.name,
     role: row.role,
-    password: row.password
+    password: ''
   })
   dialogVisible.value = true
 }
@@ -142,71 +135,49 @@ const handleDelete = async (row) => {
         type: 'warning'
       }
     )
-    const index = accounts.value.findIndex(acc => acc.username === row.username)
-    if (index !== -1) {
-      accounts.value.splice(index, 1)
-      saveAccounts()
-      ElMessage.success('删除成功')
-    }
-  } catch {
-    // 用户取消
+    await api.accounts.delete(row.id)
+    ElMessage.success('删除成功')
+    await loadAccounts()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error.response?.data?.message || error.message || '删除失败')
   }
 }
 
 const handleSubmit = async () => {
   if (!formRef.value) return
 
-  await formRef.value.validate((valid) => {
-    if (valid) {
-      if (isEdit.value) {
-        const index = accounts.value.findIndex(acc => acc.username === form.username)
-        if (index !== -1) {
-          accounts.value[index] = {
-            ...accounts.value[index],
-            name: form.name,
-            role: form.role,
-            password: form.password
-          }
-          ElMessage.success('修改成功')
-
-          const currentUserStr = localStorage.getItem('user')
-          if (currentUserStr) {
-            const currentUser = JSON.parse(currentUserStr)
-            if (currentUser.username === form.username) {
-              localStorage.setItem('user', JSON.stringify({
-                username: form.username,
-                role: form.role,
-                name: form.name
-              }))
-            }
-          }
-        }
-      } else {
-        const exists = accounts.value.some(acc => acc.username === form.username)
-        if (exists) {
-          ElMessage.error('用户名已存在')
-          return
-        }
-        accounts.value.push({
-          ...form,
-          createTime: new Date().toLocaleString('zh-CN')
-        })
-        ElMessage.success('添加成功')
-      }
-
-      saveAccounts()
-      dialogVisible.value = false
-    }
-  })
+  try {
+    await formRef.value.validate()
+    submitting.value = true
+    const payload = { name: form.name, role: form.role }
+    if (form.password) payload.password = form.password
+    const response = isEdit.value
+      ? await api.accounts.update(form.id, payload)
+      : await api.accounts.create({ ...payload, username: form.username, password: form.password })
+    if (isEdit.value && String(currentUser.value?.id) === String(form.id)) setCurrentUser(response.data)
+    ElMessage.success(isEdit.value ? '修改成功' : '添加成功')
+    dialogVisible.value = false
+    await loadAccounts()
+    if (currentUser.value?.role === 'user') await router.push('/user-dashboard')
+  } catch (error) {
+    if (error !== false) ElMessage.error(error.response?.data?.message || error.message || '保存失败')
+  } finally {
+    submitting.value = false
+  }
 }
 
-const handleLogout = () => {
-  localStorage.removeItem('token')
-  localStorage.removeItem('user')
-  window.location.href = '/login'
+const handleLogout = async () => {
+  try {
+    await api.auth.logout()
+  } catch (error) {
+    ElMessage.error(error.response?.data?.message || error.message || '退出失败')
+  } finally {
+    clearSession()
+    await router.push('/login')
+  }
 }
 
-loadAccounts()
+onMounted(loadAccounts)
 </script>
 
 <style scoped>

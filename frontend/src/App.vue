@@ -171,6 +171,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import api from '@/api'
+import { clearSession, currentUser } from '@/store/session'
 import {
   DataAnalysis,
   Van,
@@ -188,7 +190,7 @@ import {
 const route = useRoute()
 const router = useRouter()
 
-const user = ref(null)
+const user = currentUser
 const passwordDialogVisible = ref(false)
 const passwordFormRef = ref(null)
 const passwordForm = ref({
@@ -243,76 +245,40 @@ const refreshPage = () => {
 const currentRoute = computed(() => route.path)
 
 const handleMenuSelect = (index) => {
-  if (index === 'logout') {
-    localStorage.removeItem('token')
-    localStorage.removeItem('user')
-    router.push('/login')
-  } else if (window.location.pathname !== index) {
-    window.location.href = index
-  }
+  if (route.path !== index) router.push(index)
 }
 
-const handleCommand = (command) => {
+const handleCommand = async (command) => {
   if (command === 'changePassword') {
     passwordDialogVisible.value = true
   } else if (command === 'logout') {
-    localStorage.removeItem('token')
-    localStorage.removeItem('user')
-    router.push('/login')
+    try {
+      await api.auth.logout()
+    } catch (error) {
+      ElMessage.error(error.response?.data?.message || error.message || '退出失败')
+    } finally {
+      clearSession()
+      await router.push('/login')
+    }
   }
 }
 
 const handleChangePassword = async () => {
   if (!passwordFormRef.value) return
   
-  await passwordFormRef.value.validate((valid) => {
-    if (valid) {
-      // 获取存储的用户列表
-      const usersStr = localStorage.getItem('users')
-      let users = usersStr ? JSON.parse(usersStr) : []
-      
-      // 找到当前用户
-      const currentUser = users.find(u => u.username === user.value?.username)
-      
-      if (currentUser) {
-        // 验证原密码
-        if (currentUser.password !== passwordForm.value.oldPassword) {
-          ElMessage.error('原密码错误')
-          return
-        }
-        
-        // 更新密码
-        currentUser.password = passwordForm.value.newPassword
-        
-        // 保存到 localStorage
-        localStorage.setItem('users', JSON.stringify(users))
-        
-        // 如果修改的是当前登录用户，也更新 user 中的密码
-        if (user.value) {
-          user.value.password = passwordForm.value.newPassword
-          localStorage.setItem('user', JSON.stringify(user.value))
-        }
-        
-        ElMessage.success('密码修改成功')
-        passwordDialogVisible.value = false
-        
-        // 重置表单
-        passwordForm.value = {
-          oldPassword: '',
-          newPassword: '',
-          confirmPassword: ''
-        }
-      }
-    }
-  })
-}
-
-onMounted(() => {
-  const userStr = localStorage.getItem('user')
-  if (userStr) {
-    user.value = JSON.parse(userStr)
+  try {
+    await passwordFormRef.value.validate()
+    await api.auth.changePassword({ oldPassword: passwordForm.value.oldPassword, newPassword: passwordForm.value.newPassword })
+    ElMessage.success('密码修改成功，请重新登录')
+    passwordDialogVisible.value = false
+    clearSession()
+    await router.push('/login')
+  } catch (error) {
+    if (error !== false) ElMessage.error(error.response?.data?.message || error.message || '密码修改失败')
+  } finally {
+    passwordForm.value = { oldPassword: '', newPassword: '', confirmPassword: '' }
   }
-})
+}
 </script>
 
 <style>

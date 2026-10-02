@@ -3,6 +3,7 @@
     <div class="page-header">
       <h2>维保管理</h2>
       <div class="action-buttons">
+        <el-button type="success" @click="diagnosisVisible = true"><el-icon><MagicStick /></el-icon> AI 故障诊断</el-button>
         <el-button type="primary" @click="showAddDialog">
           <el-icon><Plus /></el-icon> 添加记录
         </el-button>
@@ -97,7 +98,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSave">保存</el-button>
+        <el-button type="primary" :loading="saving" :disabled="saving" @click="handleSave">保存</el-button>
       </template>
     </el-dialog>
 
@@ -117,14 +118,31 @@
         </el-table-column>
       </el-table>
     </el-dialog>
+
+    <el-dialog v-model="diagnosisVisible" title="AI 故障诊断" width="min(760px, calc(100vw - 32px))" destroy-on-close>
+      <p>描述车辆故障现象，提交后获取排查建议。</p>
+      <el-input v-model="diagnosisDescription" type="textarea" :rows="5" maxlength="2000" show-word-limit :disabled="diagnosing" placeholder="描述故障现象、发生时间或已尝试的操作" />
+      <el-alert v-if="diagnosisError" :title="diagnosisError" type="error" :closable="false" show-icon style="margin-top: 12px" />
+      <div v-if="diagnosisResult" class="diagnosis-result">
+        <section v-for="section in diagnosisSections" :key="section.key">
+          <h3>{{ section.title }}</h3>
+          <ul v-if="section.items.length"><li v-for="(item, index) in section.items" :key="index">{{ item }}</li></ul>
+          <p v-else>暂无补充内容</p>
+        </section>
+      </div>
+      <template #footer>
+        <el-button @click="diagnosisVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="diagnosing" :disabled="diagnosing" @click="startDiagnosis">开始诊断</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { MagicStick } from '@element-plus/icons-vue'
 import api from '@/api'
-import { storage } from '@/store/storage'
 
 const maintenanceRecords = ref([])
 const searchText = ref('')
@@ -134,6 +152,38 @@ const upcomingDialogVisible = ref(false)
 const upcomingRecords = ref([])
 const dialogTitle = ref('添加记录')
 const isEdit = ref(false)
+const diagnosisVisible = ref(false)
+const diagnosisDescription = ref('')
+const diagnosisResult = ref(null)
+const diagnosisError = ref('')
+const diagnosing = ref(false)
+const saving = ref(false)
+const diagnosisSections = computed(() => diagnosisResult.value ? [
+  { key: 'possibleCauses', title: '可能原因', items: diagnosisResult.value.possibleCauses || [] },
+  { key: 'troubleshootingSteps', title: '排查步骤', items: diagnosisResult.value.troubleshootingSteps || [] },
+  { key: 'solutions', title: '处理方案', items: diagnosisResult.value.solutions || [] },
+  { key: 'additionalInfo', title: '需要补充的信息', items: diagnosisResult.value.additionalInfo || [] }
+] : [])
+
+const startDiagnosis = async () => {
+  const description = diagnosisDescription.value.trim()
+  if (!description) {
+    diagnosisError.value = '请先填写故障描述'
+    return
+  }
+  if (diagnosing.value) return
+  diagnosing.value = true
+  diagnosisError.value = ''
+  diagnosisResult.value = null
+  try {
+    const response = await api.maintenance.diagnose(description)
+    diagnosisResult.value = response.data
+  } catch (error) {
+    diagnosisError.value = error.response?.data?.message || error.message || '诊断失败，请稍后重试'
+  } finally {
+    diagnosing.value = false
+  }
+}
 
 const maintenanceForm = reactive({
   vehicleNumber: '',
@@ -196,6 +246,8 @@ const showEditDialog = (row) => {
 }
 
 const handleSave = async () => {
+  if (saving.value) return
+  saving.value = true
   try {
     if (isEdit.value) {
       await api.maintenance.update(maintenanceForm.id, maintenanceForm)
@@ -207,7 +259,9 @@ const handleSave = async () => {
     dialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error('操作失败')
+    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+  } finally {
+    saving.value = false
   }
 }
 
@@ -239,16 +293,20 @@ const refreshData = async () => {
     const res = await api.maintenance.getAll()
     if (res.success) {
       maintenanceRecords.value = res.data || []
-      storage.save({ maintenanceRecords: maintenanceRecords.value })
     }
   } catch (error) {
-    console.error('Failed to fetch maintenance records:', error)
+    ElMessage.error(error.response?.data?.message || error.message || '维保记录加载失败')
   }
 }
 
 onMounted(() => {
-  const savedData = storage.load()
-  if (savedData.maintenanceRecords) maintenanceRecords.value = savedData.maintenanceRecords
   refreshData()
 })
 </script>
+
+<style scoped>
+.diagnosis-result { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+.diagnosis-result section { padding: 14px; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; overflow-wrap: anywhere; }
+.diagnosis-result h3 { margin: 0 0 8px; font-size: 15px; }
+@media (max-width: 640px) { .diagnosis-result { grid-template-columns: 1fr; } }
+</style>

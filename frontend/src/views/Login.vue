@@ -69,18 +69,6 @@
         </el-tab-pane>
       </el-tabs>
       
-      <div class="login-tip">
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <span class="tip-title">管理员</span>
-            <span>admin / 123456</span>
-          </el-col>
-          <el-col :span="12">
-            <span class="tip-title">使用者</span>
-            <span>user1 / 123456</span>
-          </el-col>
-        </el-row>
-      </div>
     </div>
   </div>
 </template>
@@ -90,6 +78,8 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
+import api from '@/api'
+import { saveSession } from '@/store/session'
 
 const router = useRouter()
 const loginFormRef = ref(null)
@@ -137,103 +127,38 @@ const registerRules = {
   ]
 }
 
-// 初始化默认用户列表
-const initDefaultUsers = () => {
-  const existingUsers = localStorage.getItem('users')
-  if (!existingUsers) {
-    const defaultUsers = [
-      { username: 'admin', password: '123456', role: 'admin', name: '管理员' },
-      { username: 'user1', password: '123456', role: 'user', name: '使用者' }
-    ]
-    localStorage.setItem('users', JSON.stringify(defaultUsers))
-  }
-}
-
 const handleLogin = async () => {
   if (!loginFormRef.value) return
-
-  await loginFormRef.value.validate((valid) => {
-    if (valid) {
-      loading.value = true
-
-      setTimeout(() => {
-        // 初始化默认用户
-        initDefaultUsers()
-        
-        // 从 localStorage 获取用户列表
-        const usersStr = localStorage.getItem('users')
-        const users = usersStr ? JSON.parse(usersStr) : []
-        
-        // 查找用户
-        const user = users.find(u => u.username === loginForm.username)
-        
-        if (user && user.password === loginForm.password) {
-          localStorage.setItem('token', 'mock-token-' + Date.now())
-          localStorage.setItem('user', JSON.stringify({
-            username: user.username,
-            role: user.role,
-            name: user.name,
-            password: user.password
-          }))
-          ElMessage.success(`欢迎, ${user.name}`)
-
-          router.push('/')
-        } else {
-          ElMessage.error('用户名或密码错误')
-        }
-        loading.value = false
-      }, 500)
-    }
-  })
+  try {
+    await loginFormRef.value.validate()
+    loading.value = true
+    const response = await api.auth.login({ username: loginForm.username, password: loginForm.password })
+    saveSession(response.data.token, response.data.user)
+    ElMessage.success(`欢迎, ${response.data.user.name || response.data.user.username}`)
+    await router.push(response.data.user.role === 'admin' ? '/' : '/user-dashboard')
+  } catch (error) {
+    if (error !== false) ElMessage.error(error.response?.data?.message || error.message || '登录失败')
+  } finally {
+    loading.value = false
+  }
 }
 
 const handleRegister = async () => {
   if (!registerFormRef.value) return
 
-  await registerFormRef.value.validate((valid) => {
-    if (valid) {
-      registerLoading.value = true
-
-      setTimeout(() => {
-        // 初始化默认用户
-        initDefaultUsers()
-        
-        // 从 localStorage 获取用户列表
-        const usersStr = localStorage.getItem('users')
-        let users = usersStr ? JSON.parse(usersStr) : []
-        
-        // 检查用户名是否已存在
-        const existingUser = users.find(u => u.username === registerForm.username)
-        
-        if (existingUser) {
-          ElMessage.error('用户名已存在')
-          registerLoading.value = false
-          return
-        }
-        
-        // 创建新用户
-        const newUser = {
-          username: registerForm.username,
-          name: registerForm.username, // 用用户名作为姓名
-          password: registerForm.password,
-          role: 'user' // 注册的用户默认是使用者角色
-        }
-        
-        users.push(newUser)
-        localStorage.setItem('users', JSON.stringify(users))
-        
-        ElMessage.success('注册成功，请登录')
-        activeTab.value = 'login'
-        
-        // 清空注册表单
-        registerForm.username = ''
-        registerForm.password = ''
-        registerForm.confirmPassword = ''
-        
-        registerLoading.value = false
-      }, 500)
-    }
-  })
+  try {
+    await registerFormRef.value.validate()
+    registerLoading.value = true
+    await api.auth.register({ username: registerForm.username, password: registerForm.password })
+    ElMessage.success('注册成功，请登录')
+    activeTab.value = 'login'
+    loginForm.username = registerForm.username
+    Object.assign(registerForm, { username: '', password: '', confirmPassword: '' })
+  } catch (error) {
+    if (error !== false) ElMessage.error(error.response?.data?.message || error.message || '注册失败')
+  } finally {
+    registerLoading.value = false
+  }
 }
 </script>
 

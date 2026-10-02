@@ -86,6 +86,10 @@
           </span>
         </div>
         <div class="detail-row">
+          <span class="detail-label">定位:</span>
+          <span class="detail-value">{{ getVehiclePosition(selectedVehicle) ? `${selectedVehicle.latitude}, ${selectedVehicle.longitude}` : '暂无定位' }}</span>
+        </div>
+        <div class="detail-row">
           <span class="detail-label">使用区域:</span>
           <span class="detail-value">
             <el-tag type="success">校内</el-tag>
@@ -94,7 +98,7 @@
       </div>
       <template #footer>
         <el-button @click="detailDialogVisible = false">关闭</el-button>
-        <el-button type="primary" @click="generateDispatchOrder(selectedVehicle)">生成调度单</el-button>
+        <el-button type="primary" :loading="dispatching" :disabled="dispatching" @click="generateDispatchOrder(selectedVehicle)">生成调度单</el-button>
       </template>
     </el-dialog>
   </div>
@@ -104,7 +108,6 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '@/api'
-import { storage } from '@/store/storage'
 
 const vehicles = ref([])
 const geofences = ref([])
@@ -112,6 +115,7 @@ const stations = ref([])
 const parkingLots = ref([])
 const detailDialogVisible = ref(false)
 const selectedVehicle = ref(null)
+const dispatching = ref(false)
 const mapRef = ref(null)
 
 let map = null
@@ -199,6 +203,7 @@ const renderParkingMarkers = () => {
   parkingMarkers = []
 
   parkingLots.value.forEach(p => {
+    if (p.latitude == null || p.longitude == null || p.latitude === '' || p.longitude === '') return
     const available = p.totalSpaces - (p.occupiedSpaces || 0)
     const isFull = available <= 0
     const isLow = available <= p.totalSpaces * 0.2
@@ -224,11 +229,12 @@ const renderParkingMarkers = () => {
 
 const createVehicleMarker = (vehicle) => {
   const position = getVehiclePosition(vehicle)
+  if (!position) return null
   
   console.log('创建车辆标记:', vehicle.vehicleNumber, position)
   
   const marker = new AMap.Marker({
-    position: [position.lng + 0.00015, position.lat + 0.00015],
+    position: [position.lng, position.lat],
     title: `车辆: ${vehicle.vehicleNumber}\n电量: ${vehicle.batteryLevel}%\n停车点: ${getParkingLotName(vehicle.parkingLotId)}`,
     content: `
       <div class="vehicle-marker-amap ${vehicle.batteryLevel < 20 ? 'low-battery' : ''}">
@@ -249,19 +255,10 @@ const createVehicleMarker = (vehicle) => {
 }
 
 const getVehiclePosition = (vehicle) => {
-  console.log('查找车辆位置:', vehicle.vehicleNumber, 'parkingLotId:', vehicle.parkingLotId)
-  
-  if (vehicle.parkingLotId != null) {
-    const parkingLot = parkingLots.value.find(p => String(p.id) === String(vehicle.parkingLotId))
-    console.log('找到停车点:', parkingLot)
-    
-    if (parkingLot && parkingLot.latitude && parkingLot.longitude) {
-      console.log('返回停车点位置:', parkingLot.latitude, parkingLot.longitude)
-      return { lat: parkingLot.latitude, lng: parkingLot.longitude }
-    }
-  }
-  console.log('返回校园中心')
-  return CAMPUS_CENTER
+  if (vehicle.latitude == null || vehicle.longitude == null || vehicle.latitude === '' || vehicle.longitude === '') return null
+  const lat = Number(vehicle.latitude)
+  const lng = Number(vehicle.longitude)
+  return Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0) ? { lat, lng } : null
 }
 
 const renderMarkers = () => {
@@ -278,6 +275,7 @@ const renderMarkers = () => {
 
   vehicles.value.forEach(vehicle => {
     const marker = createVehicleMarker(vehicle)
+    if (!marker) return
     marker.setMap(map)
     vehicleMarkers.push(marker)
   })
@@ -305,13 +303,28 @@ const showVehicleDetail = (vehicle) => {
 }
 
 const generateDispatchOrder = async (vehicle) => {
-  ElMessage.success(`已为车辆 ${vehicle.vehicleNumber} 生成调度单`)
-  detailDialogVisible.value = false
+  if (!vehicle || dispatching.value) return
+  dispatching.value = true
+  try {
+    const lot = parkingLots.value.find(item => String(item.id) === String(vehicle.parkingLotId))
+    const sourceArea = vehicle.area || vehicle.sourceArea || lot?.name || undefined
+    const response = await api.workOrders.create({
+      type: 'DISPATCH', vehicleId: vehicle.id, vehicleNumber: vehicle.vehicleNumber,
+      sourceArea, priority: 'NORMAL'
+    })
+    const orderNumber = response.data?.orderNumber || response.data?.workOrderNumber
+    if (!orderNumber) throw new Error('工单已提交，但响应缺少工单编号')
+    ElMessage.success(`调度单已创建：${orderNumber}`)
+    detailDialogVisible.value = false
+  } catch (error) {
+    ElMessage.error(error.response?.data?.message || error.message || '调度单创建失败')
+  } finally {
+    dispatching.value = false
+  }
 }
 
 const refreshData = async () => {
   try {
-    console.log('=== 刷新数据 ===')
     const [vehiclesRes, geofencesRes, stationsRes, parkingRes] = await Promise.all([
       api.vehicles.getAll(),
       api.geofences.getAll(),
@@ -319,30 +332,17 @@ const refreshData = async () => {
       api.parkingLots.getAll()
     ])
 
-    console.log('车辆响应:', vehiclesRes)
-    console.log('停车点响应:', parkingRes)
 
     if (vehiclesRes.success) vehicles.value = vehiclesRes.data || []
     if (geofencesRes.success) geofences.value = geofencesRes.data || []
     if (stationsRes.success) stations.value = stationsRes.data || []
     if (parkingRes.success) parkingLots.value = parkingRes.data || []
 
-    console.log('加载后的停车点:', parkingLots.value)
-    console.log('加载后的车辆:', vehicles.value)
-
-    storage.save({
-      vehicles: vehicles.value,
-      geofences: geofences.value,
-      stations: stations.value,
-      parkingLots: parkingLots.value
-    })
-
     if (map) {
-      console.log('强制重新渲染标记')
       renderMarkers()
     }
   } catch (error) {
-    console.error('Failed to refresh data:', error)
+    ElMessage.error(error.response?.data?.message || error.message || '定位数据加载失败')
   }
 }
 

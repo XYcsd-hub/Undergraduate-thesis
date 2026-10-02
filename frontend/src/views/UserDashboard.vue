@@ -9,8 +9,8 @@
 
     <div class="grid-container">
       <div class="stat-card">
-        <div class="stat-value">{{ availableVehicles }}</div>
-        <div class="stat-label">可用车辆</div>
+        <div class="stat-value">{{ inUseVehicles }}</div>
+        <div class="stat-label">在用车辆</div>
       </div>
       <div class="stat-card">
         <div class="stat-value">{{ parkingLots.length }}</div>
@@ -30,9 +30,9 @@
       <el-col :span="12">
         <div class="table-container">
           <div class="card-header">
-            <h3>可用车辆列表</h3>
+            <h3>在用车辆列表</h3>
           </div>
-          <el-table :data="availableVehicleList" style="width: 100%">
+          <el-table :data="inUseVehicleList" style="width: 100%">
             <el-table-column prop="vehicleNumber" label="车牌号" width="120" />
             <el-table-column prop="batteryLevel" label="电量" width="100">
               <template #default="{ row }">
@@ -40,6 +40,9 @@
               </template>
             </el-table-column>
             <el-table-column prop="parkingLotName" label="停车点" />
+            <el-table-column label="定位">
+              <template #default="{ row }">{{ getVehiclePosition(row) ? `${row.latitude}, ${row.longitude}` : '暂无定位' }}</template>
+            </el-table-column>
           </el-table>
         </div>
       </el-col>
@@ -76,22 +79,22 @@ const mapRef = ref(null)
 const vehicleMapRef = ref(null)
 let map = null
 let vehicleMap = null
+let mapMarkers = []
+let vehicleMarkers = []
 
 const vehicles = ref([])
 const parkingLots = ref([])
 const stations = ref([])
 
-const availableVehicles = computed(() => {
-  return vehicles.value.filter(v => v.status === 'IDLE' || v.status === 'AVAILABLE').length
-})
+const inUseVehicles = computed(() => vehicles.value.filter(v => v.status === 'IN_USE').length)
 
 const lowBatteryCount = computed(() => {
   return vehicles.value.filter(v => v.batteryLevel < 20).length
 })
 
-const availableVehicleList = computed(() => {
+const inUseVehicleList = computed(() => {
   return vehicles.value
-    .filter(v => v.status === 'IDLE' || v.status === 'AVAILABLE')
+    .filter(v => v.status === 'IN_USE')
     .map(v => ({
       ...v,
       parkingLotName: parkingLots.value.find(p => p.id === v.parkingLotId)?.name || '未知'
@@ -106,16 +109,17 @@ const getBatteryType = (level) => {
 
 const loadData = async () => {
   try {
-    const [vData, pData, sData] = await Promise.all([
-      api.getVehicles(),
-      api.getParkingLots(),
-      api.getStations()
+    const [vehicleResponse, parkingResponse, stationResponse] = await Promise.all([
+      api.vehicles.getByStatus('IN_USE'),
+      api.parkingLots.getAll(),
+      api.stations.getAll()
     ])
-    vehicles.value = vData
-    parkingLots.value = pData
-    stations.value = sData
+    vehicles.value = vehicleResponse.data || []
+    parkingLots.value = parkingResponse.data || []
+    stations.value = stationResponse.data || []
+    renderMarkers()
   } catch (error) {
-    console.error('加载数据失败:', error)
+    ElMessage.error(error.response?.data?.message || error.message || '首页数据加载失败')
   }
 }
 
@@ -129,33 +133,7 @@ const initMap = () => {
     viewMode: '3D'
   })
 
-  setTimeout(() => {
-    if (map) {
-      parkingLots.value.forEach(lot => {
-        if (lot.latitude && lot.longitude) {
-          const marker = new AMap.Marker({
-            position: [lot.longitude, lot.latitude],
-            title: lot.name,
-            content: '<div class="parking-lot-marker">' + lot.name.charAt(0) + '</div>',
-            offset: new AMap.Pixel(-20, -20)
-          })
-          map.add(marker)
-        }
-      })
-
-      stations.value.forEach(station => {
-        if (station.latitude && station.longitude) {
-          const marker = new AMap.Marker({
-            position: [station.longitude, station.latitude],
-            title: station.stationName,
-            content: '<div class="station-marker-amap">' + station.stationName.charAt(0) + '</div>',
-            offset: new AMap.Pixel(-20, -20)
-          })
-          map.add(marker)
-        }
-      })
-    }
-  }, 500)
+  renderMarkers()
 }
 
 const initVehicleMap = () => {
@@ -175,46 +153,44 @@ const initVehicleMap = () => {
     [103.8665, 30.2120]
   ]
 
-  setTimeout(() => {
-    if (vehicleMap) {
-      const polygon = new AMap.Polygon({
-        path: CAMPUS_BOUNDARY,
-        strokeColor: '#67c23a',
-        strokeWeight: 3,
-        fillOpacity: 0.1,
-        fillColor: '#67c23a'
-      })
-      vehicleMap.add(polygon)
-
-      vehicles.value.forEach(vehicle => {
-        const position = getVehiclePosition(vehicle)
-        if (position) {
-          const marker = new AMap.Marker({
-            position: [position.lng, position.lat],
-            title: `车辆: ${vehicle.vehicleNumber}\n电量: ${vehicle.batteryLevel}%`,
-            content: `<div class="vehicle-marker-amap ${vehicle.batteryLevel < 20 ? 'low-battery' : ''}">${vehicle.batteryLevel}</div>`,
-            offset: new AMap.Pixel(-20, -20)
-          })
-          vehicleMap.add(marker)
-        }
-      })
-    }
-  }, 500)
+  const polygon = new AMap.Polygon({ path: CAMPUS_BOUNDARY, strokeColor: '#67c23a', strokeWeight: 3, fillOpacity: 0.1, fillColor: '#67c23a' })
+  vehicleMap.add(polygon)
+  renderMarkers()
 }
 
 const getVehiclePosition = (vehicle) => {
-  if (vehicle.parkingLotId) {
-    const lot = parkingLots.value.find(p => p.id === vehicle.parkingLotId)
-    if (lot && lot.latitude && lot.longitude) {
-      return { lng: lot.longitude, lat: lot.latitude }
+  if (vehicle.latitude == null || vehicle.longitude == null || vehicle.latitude === '' || vehicle.longitude === '') return null
+  const lat = Number(vehicle.latitude)
+  const lng = Number(vehicle.longitude)
+  return Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0) ? { lat, lng } : null
+}
+
+const renderMarkers = () => {
+  mapMarkers.forEach(marker => marker.setMap(null))
+  vehicleMarkers.forEach(marker => marker.setMap(null))
+  mapMarkers = []
+  vehicleMarkers = []
+  if (map && typeof AMap !== 'undefined') {
+    for (const item of [...parkingLots.value.map(x => ({ ...x, title: x.name, kind: 'parking-lot-marker' })), ...stations.value.map(x => ({ ...x, title: x.stationName, kind: 'station-marker-amap' }))]) {
+      if (item.latitude == null || item.longitude == null || item.latitude === '' || item.longitude === '') continue
+      const lat = Number(item.latitude), lng = Number(item.longitude)
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
+      const marker = new AMap.Marker({ position: [lng, lat], title: item.title, content: `<div class="${item.kind}">${(item.title || '?').charAt(0)}</div>`, offset: new AMap.Pixel(-20, -20) })
+      map.add(marker); mapMarkers.push(marker)
     }
   }
-  return { lng: 103.8714 + (Math.random() - 0.5) * 0.005, lat: 30.2156 + (Math.random() - 0.5) * 0.005 }
+  if (vehicleMap && typeof AMap !== 'undefined') {
+    for (const vehicle of vehicles.value) {
+      const position = getVehiclePosition(vehicle)
+      if (!position) continue
+      const marker = new AMap.Marker({ position: [position.lng, position.lat], title: `车辆: ${vehicle.vehicleNumber}\n电量: ${vehicle.batteryLevel}%`, content: `<div class="vehicle-marker-amap ${vehicle.batteryLevel < 20 ? 'low-battery' : ''}">${vehicle.batteryLevel ?? '-'}</div>`, offset: new AMap.Pixel(-20, -20) })
+      vehicleMap.add(marker); vehicleMarkers.push(marker)
+    }
+  }
 }
 
 const refreshData = async () => {
   await loadData()
-  ElMessage.success('数据已刷新')
 }
 
 onMounted(async () => {

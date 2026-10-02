@@ -1,4 +1,6 @@
 import axios from 'axios'
+import { ElMessage } from 'element-plus'
+import { clearSession, getToken } from '@/store/session'
 
 const api = axios.create({
   baseURL: '/api',
@@ -7,14 +9,47 @@ const api = axios.create({
 })
 
 api.interceptors.response.use(
-  response => response.data,
+  response => {
+    const body = response.data
+    if (body && body.success === false) {
+      const error = new Error(body.message || '请求失败')
+      error.response = response
+      return Promise.reject(error)
+    }
+    return body
+  },
   error => {
+    if (error.response?.status === 401) {
+      clearSession()
+      if (window.location.pathname !== '/login') window.location.assign('/login')
+    } else if (error.response?.status === 403) {
+      ElMessage.error(error.response.data?.detail || error.response.data?.message || '无权执行此操作')
+    }
     console.error('API Error:', error)
     return Promise.reject(error)
   }
 )
 
+api.interceptors.request.use(config => {
+  const token = getToken()
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+
 export default {
+  auth: {
+    login: (data) => api.post('/auth/login', data),
+    register: (data) => api.post('/auth/register', data),
+    me: () => api.get('/auth/me'),
+    logout: () => api.post('/auth/logout'),
+    changePassword: (data) => api.put('/auth/password', data)
+  },
+  accounts: {
+    getAll: () => api.get('/accounts'),
+    create: (data) => api.post('/accounts', data),
+    update: (id, data) => api.put(`/accounts/${id}`, data),
+    delete: (id) => api.delete(`/accounts/${id}`)
+  },
   vehicles: {
     getAll: () => api.get('/vehicles'),
     getById: (id) => api.get(`/vehicles/${id}`),
@@ -140,6 +175,7 @@ export default {
     getByVehicle: (id) => api.get(`/maintenance/vehicle/${id}`),
     getByType: (type) => api.get(`/maintenance/type/${type}`),
     getUpcoming: () => api.get('/maintenance/upcoming'),
+    diagnose: (description, signal) => api.post('/maintenance/diagnose', { description }, { timeout: 75000, signal }),
     create: (data) => api.post('/maintenance', data),
     update: (id, data) => api.put(`/maintenance/${id}`, data),
     delete: (id) => api.delete(`/maintenance/${id}`),

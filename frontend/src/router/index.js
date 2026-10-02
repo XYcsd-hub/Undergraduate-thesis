@@ -1,4 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import api from '@/api'
+import { clearSession, currentUser, getToken, setCurrentUser } from '@/store/session'
 
 const routes = [
   {
@@ -85,31 +87,31 @@ const router = createRouter({
   routes
 })
 
-router.beforeEach((to, from, next) => {
-  const token = localStorage.getItem('token')
-  const userStr = localStorage.getItem('user')
+let sessionValidated = false
 
-  // 如果没有 token，重定向到登录页
-  if (!token && to.path !== '/login') {
-    return next('/login')
-  }
-
-  // 如果有 token 且访问登录页，重定向到首页
-  if (token && to.path === '/login') {
-    return next('/')
-  }
-
-  // 检查角色权限
-  if (to.meta.role && userStr) {
-    const user = JSON.parse(userStr)
-    if (to.meta.role !== user.role) {
-      // 角色不匹配，重定向到首页
-      return next('/')
+router.beforeEach(async (to) => {
+  const token = getToken()
+  if (token && !sessionValidated) {
+    try {
+      const response = await api.auth.me()
+      setCurrentUser(response.data)
+      sessionValidated = true
+    } catch {
+      clearSession()
+      sessionValidated = true
+      return to.path === '/login' ? true : '/login'
     }
   }
 
-  // 允许访问
-  next()
+  if (!getToken() && to.path !== '/login') return '/login'
+  const user = currentUser.value
+  if (to.path === '/login' && user) return user.role === 'admin' ? '/' : '/user-dashboard'
+  if (user && to.meta.role && to.meta.role !== user.role) {
+    return user.role === 'admin' ? '/' : '/user-dashboard'
+  }
+  if (user?.role === 'user' && to.path === '/') return '/user-dashboard'
+  if (user?.role === 'admin' && to.path === '/user-dashboard') return '/'
+  return true
 })
 
 export default router

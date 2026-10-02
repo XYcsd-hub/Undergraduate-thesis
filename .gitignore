@@ -1,0 +1,14 @@
+frontend/node_modules/
+frontend/dist/
+backend/.venv/
+backend/.env
+backend/__pycache__/
+backend/migrations/__pycache__/
+backend/migrations/versions/__pycache__/
+backend/tests/__pycache__/
+backend/.pytest_cache/
+backend/test_migration.db
+backend/*.db
+backend/target/
+__pycache__/
+*.py[cod]
