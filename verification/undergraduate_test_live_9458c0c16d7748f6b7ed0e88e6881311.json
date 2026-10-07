@@ -1,0 +1,20 @@
+{
+  "database": "undergraduate_test_live_9458c0c16d7748f6b7ed0e88e6881311",
+  "logs": "D:\\Data\\.temp\\thesis-live-9u7b86db",
+  "startedAt": "2026-10-07T14:21:49+0800",
+  "databasePreserved": true,
+  "apiContract": "passed",
+  "browser": "passed",
+  "restartPersistence": "passed; real API process restarted, existing session and asset/account records preserved",
+  "liveAMap": "not tested; no key configured",
+  "liveDeepSeek": "not tested; no external request made",
+  "result": "passed",
+  "childServersStopped": true,
+  "finishedAt": "2026-10-07T14:22:27+0800",
+  "screenshots": [
+    "verification\\screenshots\\live-admin-completed-dispatch.png",
+    "verification\\screenshots\\live-admin-completed-work-order.png",
+    "verification\\screenshots\\live-admin-edit-to-new-vehicle.png",
+    "verification\\screenshots\\live-user-own-incidents.png"
+  ]
+}

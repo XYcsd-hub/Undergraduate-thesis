@@ -122,8 +122,11 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import api from '@/api'
-import { getErrorMessage, personnelPayload, resetForm, toDateOnly } from '@/utils/forms'
+import { accountsApi } from '@/features/accounts/api'
+import { personnelApi } from '@/features/operations/api'
+import { getErrorMessage, resetForm } from '@/shared/forms/fields'
+import { personnelPayload } from '@/features/operations/forms'
+import { toDateOnly } from '@/shared/forms/datetime'
 
 const personnel = ref([])
 const accounts = ref([])
@@ -196,7 +199,7 @@ const formatDate = (date) => {
 }
 
 const loadAccounts = async () => {
-  const response = await api.accounts.getAll()
+  const response = await accountsApi.getAll()
   accounts.value = response.data || []
 }
 
@@ -221,10 +224,10 @@ const handleSave = async () => {
   try {
     const payload = personnelPayload(personnelForm, !isEdit.value)
     if (isEdit.value) {
-      await api.personnel.update(personnelForm.id, payload)
+      await personnelApi.update(personnelForm.id, payload)
       ElMessage.success('更新成功')
     } else {
-      await api.personnel.create(payload)
+      await personnelApi.create(payload)
       ElMessage.success('添加成功')
     }
     dialogVisible.value = false
@@ -251,7 +254,7 @@ const handleStatusChange = async () => {
   saving.value = true
   try {
     if (!statusForm.newStatus) throw new Error('请选择新状态')
-    await api.personnel.updateStatus(statusForm.id, statusForm.newStatus)
+    await personnelApi.updateStatus(statusForm.id, statusForm.newStatus)
     ElMessage.success('状态更新成功')
     statusDialogVisible.value = false
     refreshData()
@@ -265,7 +268,7 @@ const handleStatusChange = async () => {
 const handleDelete = async (row) => {
   try {
     await ElMessageBox.confirm(`确定删除 ${row.name}?`, '提示', { type: 'warning' })
-    await api.personnel.delete(row.id)
+    await personnelApi.delete(row.id)
     ElMessage.success('删除成功')
     refreshData()
   } catch (error) {
@@ -275,7 +278,7 @@ const handleDelete = async (row) => {
 
 const refreshData = async () => {
   try {
-    const res = await api.personnel.getAll()
+    const res = await personnelApi.getAll()
     if (res.success) {
       personnel.value = res.data || []
     }

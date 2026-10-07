@@ -69,10 +69,10 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Edit, Delete, SwitchButton } from '@element-plus/icons-vue'
-import api from '@/api'
-import { clearSession, currentUser, setCurrentUser } from '@/store/session'
+import { accountsApi, authApi } from '@/features/accounts/api'
+import { clearSession, currentUser, setCurrentUser } from '@/features/accounts/session'
 import { useRouter } from 'vue-router'
-import { getErrorMessage, resetForm } from '@/utils/forms'
+import { getErrorMessage, resetForm } from '@/shared/forms/fields'
 
 const accounts = ref([])
 const dialogVisible = ref(false)
@@ -106,7 +106,7 @@ const dialogTitle = computed(() => isEdit.value ? '编辑账号' : '添加账号
 
 const loadAccounts = async () => {
   try {
-    const response = await api.accounts.getAll()
+    const response = await accountsApi.getAll()
     accounts.value = response.data || []
   } catch (error) {
     ElMessage.error(getErrorMessage(error, '账号加载失败'))
@@ -144,7 +144,7 @@ const handleDelete = async (row) => {
         type: 'warning'
       }
     )
-    await api.accounts.delete(row.id)
+    await accountsApi.delete(row.id)
     ElMessage.success('删除成功')
     if (String(currentUser.value?.id) === String(row.id)) {
       clearSession()
@@ -169,8 +169,8 @@ const handleSubmit = async () => {
     if (!payload.name) throw new Error('请输入姓名')
     if (form.password) payload.password = form.password
     const response = isEdit.value
-      ? await api.accounts.update(form.id, payload)
-      : await api.accounts.create({ ...payload, username: form.username.trim(), password: form.password })
+      ? await accountsApi.update(form.id, payload)
+      : await accountsApi.create({ ...payload, username: form.username.trim(), password: form.password })
     const editingCurrentAccount = isEdit.value && String(currentUser.value?.id) === String(form.id)
     if (editingCurrentAccount) setCurrentUser(response.data)
     ElMessage.success(isEdit.value ? '修改成功' : '添加成功')
@@ -198,7 +198,7 @@ const handleSubmit = async () => {
 
 const handleLogout = async () => {
   try {
-    await api.auth.logout()
+    await authApi.logout()
   } catch (error) {
     ElMessage.error(getErrorMessage(error, '退出失败'))
   } finally {

@@ -83,9 +83,9 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
-import api from '@/api'
-import { saveSession } from '@/store/session'
-import { getErrorMessage, resetForm } from '@/utils/forms'
+import { authApi } from '@/features/accounts/api'
+import { saveSession } from '@/features/accounts/session'
+import { getErrorMessage, resetForm } from '@/shared/forms/fields'
 
 const router = useRouter()
 const loginFormRef = ref(null)
@@ -142,7 +142,7 @@ const handleLogin = async () => {
   try {
     await loginFormRef.value.validate()
     loading.value = true
-    const response = await api.auth.login({ username: loginForm.username.trim(), password: loginForm.password })
+    const response = await authApi.login({ username: loginForm.username.trim(), password: loginForm.password })
     saveSession(response.data.token, response.data.user)
     ElMessage.success(`欢迎, ${response.data.user.name || response.data.user.username}`)
     await router.push(response.data.user.role === 'admin' ? '/' : '/user-dashboard')
@@ -160,7 +160,7 @@ const handleRegister = async () => {
   try {
     await registerFormRef.value.validate()
     registerLoading.value = true
-    await api.auth.register({ username: registerForm.username.trim(), password: registerForm.password })
+    await authApi.register({ username: registerForm.username.trim(), password: registerForm.password })
     ElMessage.success('注册成功，请登录')
     activeTab.value = 'login'
     loginForm.username = registerForm.username

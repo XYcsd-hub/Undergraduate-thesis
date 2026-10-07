@@ -5,6 +5,10 @@ import { Delete, Edit, Plus, Refresh, SwitchButton } from '@element-plus/icons-v
 import App from './App.vue'
 import router from './router'
 import './assets/styles.css'
+import { configureSessionAdapter } from '@/shared/http/client'
+import { getToken, clearSession } from '@/features/accounts/session'
+
+configureSessionAdapter({ getToken, clearSession })
 
 const app = createApp(App)
 

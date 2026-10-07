@@ -15,45 +15,9 @@
           text-color="#bfcbd9"
           active-text-color="#409EFF"
           @select="handleMenuSelect">
-          <el-menu-item index="/">
-            <el-icon><DataAnalysis /></el-icon>
-            <span>数据大屏</span>
-          </el-menu-item>
-          <el-menu-item index="/vehicles">
-            <el-icon><Van /></el-icon>
-            <span>车辆管理</span>
-          </el-menu-item>
-          <el-menu-item index="/tracking">
-            <el-icon><Location /></el-icon>
-            <span>实时定位</span>
-          </el-menu-item>
-          <el-menu-item index="/parking">
-            <el-icon><CircleCheck /></el-icon>
-            <span>停放管理</span>
-          </el-menu-item>
-          <el-menu-item index="/stations">
-            <el-icon><OfficeBuilding /></el-icon>
-            <span>换电站</span>
-          </el-menu-item>
-          <el-menu-item index="/workorders">
-            <el-icon><Document /></el-icon>
-            <span>运维工单</span>
-          </el-menu-item>
-          <el-menu-item index="/personnel">
-            <el-icon><User /></el-icon>
-            <span>运维人员</span>
-          </el-menu-item>
-          <el-menu-item index="/incidents">
-            <el-icon><Warning /></el-icon>
-            <span>安全管理</span>
-          </el-menu-item>
-          <el-menu-item index="/maintenance">
-            <el-icon><Tools /></el-icon>
-            <span>维保管理</span>
-          </el-menu-item>
-          <el-menu-item index="/accounts">
-            <el-icon><UserFilled /></el-icon>
-            <span>账号管理</span>
+          <el-menu-item v-for="item in adminMenuItems" :key="item.path" :index="item.path">
+            <el-icon><component :is="menuIcons[item.icon]" /></el-icon>
+            <span>{{ item.title }}</span>
           </el-menu-item>
         </el-menu>
         <div class="header-actions">
@@ -94,25 +58,9 @@
           active-text-color="#409EFF"
           :collapse="false"
           @select="handleMenuSelect">
-          <el-menu-item index="/">
-            <el-icon><DataAnalysis /></el-icon>
-            <span>数据概览</span>
-          </el-menu-item>
-          <el-menu-item index="/vehicles">
-            <el-icon><Van /></el-icon>
-            <span>车辆查询</span>
-          </el-menu-item>
-          <el-menu-item index="/tracking">
-            <el-icon><Location /></el-icon>
-            <span>实时定位</span>
-          </el-menu-item>
-          <el-menu-item index="/parking">
-            <el-icon><CircleCheck /></el-icon>
-            <span>停车点查询</span>
-          </el-menu-item>
-          <el-menu-item index="/user-incidents">
-            <el-icon><Warning /></el-icon>
-            <span>安全上报</span>
+          <el-menu-item v-for="item in userMenuItems" :key="item.path" :index="item.path">
+            <el-icon><component :is="menuIcons[item.icon]" /></el-icon>
+            <span>{{ item.title }}</span>
           </el-menu-item>
         </el-menu>
         <div class="sidebar-footer">
@@ -173,11 +121,13 @@
 </template>
 
 <script setup>
+import { menuFor, titleFor } from '@/app/navigation'
+
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import api from '@/api'
-import { clearSession, currentUser, validateSession } from '@/store/session'
+import { authApi } from '@/features/accounts/api'
+import { clearSession, currentUser, validateSession } from '@/features/accounts/session'
 import {
   DataAnalysis,
   Van,
@@ -192,6 +142,10 @@ import {
   Refresh,
   ArrowDown
 } from '@element-plus/icons-vue'
+
+const menuIcons = { DataAnalysis, Van, Location, CircleCheck, Document, User, Warning, Tools, UserFilled, OfficeBuilding }
+const adminMenuItems = menuFor('admin')
+const userMenuItems = menuFor('user')
 
 const route = useRoute()
 const router = useRouter()
@@ -229,21 +183,7 @@ const passwordRules = ref({
 const isAdmin = computed(() => user.value?.role === 'admin')
 const username = computed(() => user.value?.name || user.value?.username || 'Admin')
 
-const pageTitle = computed(() => {
-  const titles = {
-    '/': isAdmin.value ? '数据大屏' : '数据概览',
-    '/vehicles': isAdmin.value ? '车辆管理' : '车辆查询',
-    '/tracking': '实时定位',
-    '/parking': isAdmin.value ? '停放管理' : '停车点查询',
-    '/workorders': isAdmin.value ? '运维工单' : '工单管理',
-    '/user-incidents': '安全管理',
-    '/personnel': '运维人员',
-    '/stations': '换电站',
-    '/incidents': '安全管理',
-    '/maintenance': '维保管理'
-  }
-  return titles[route.path] || '管理系统'
-})
+const pageTitle = computed(() => titleFor(route.path, isAdmin.value ? 'admin' : 'user'))
 
 const refreshPage = () => {
   window.location.reload()
@@ -260,7 +200,7 @@ const handleCommand = async (command) => {
     passwordDialogVisible.value = true
   } else if (command === 'logout') {
     try {
-      await api.auth.logout()
+      await authApi.logout()
     } catch (error) {
       ElMessage.error(error.response?.data?.message || error.message || '退出失败')
     } finally {
@@ -276,7 +216,7 @@ const handleChangePassword = async () => {
   try {
     await passwordFormRef.value.validate()
     changingPassword.value = true
-    await api.auth.changePassword({ oldPassword: passwordForm.value.oldPassword, newPassword: passwordForm.value.newPassword })
+    await authApi.changePassword({ oldPassword: passwordForm.value.oldPassword, newPassword: passwordForm.value.newPassword })
     ElMessage.success('密码修改成功')
     passwordDialogVisible.value = false
   } catch (error) {
@@ -290,7 +230,7 @@ const handleChangePassword = async () => {
 const revalidateOnFocus = async () => {
   if (route.path === '/login') return
   try {
-    await validateSession(api.auth.me)
+    await validateSession(authApi.me)
     const role = currentUser.value?.role
     if (role && route.meta.role && role !== route.meta.role) await router.replace(role === 'admin' ? '/' : '/user-dashboard')
   } catch (error) {

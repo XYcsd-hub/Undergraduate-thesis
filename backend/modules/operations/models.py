@@ -1,0 +1,5 @@
+from core.orm import model
+
+WorkOrder = model('WorkOrder', 'work_orders', {'id': 'long', 'orderNumber': 'str', 'type': 'str', 'status': 'str', 'vehicleId': 'long', 'vehicleNumber': 'str', 'personnelId': 'long', 'personnelName': 'str', 'sourceArea': 'str', 'targetArea': 'str', 'sourceParkingLotId': 'long', 'targetParkingLotId': 'long', 'description': 'text', 'priority': 'str', 'assignedTime': 'datetime', 'acceptedTime': 'datetime', 'executionStartTime': 'datetime', 'executionEndTime': 'datetime', 'completedTime': 'datetime', 'exceptionReason': 'text', 'evaluation': 'text', 'rating': 'int', 'createTime': 'datetime', 'updateTime': 'datetime'}, (('orderNumber',),), required=('orderNumber',), indexes=('vehicleId', 'personnelId', 'status', 'createTime', 'completedTime', 'sourceParkingLotId', 'targetParkingLotId'), module=__name__)
+
+Personnel = model('Personnel', 'operation_personnel', {'id': 'long', 'name': 'str', 'phone': 'str', 'employeeNumber': 'str', 'operationArea': 'str', 'status': 'str', 'shiftSchedule': 'str', 'joinDate': 'date', 'createTime': 'datetime', 'updateTime': 'datetime'}, required=('name',), indexes=('status', 'operationArea'), module=__name__)

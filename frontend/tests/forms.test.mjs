@@ -9,8 +9,12 @@ const facts = { vehicleId: 1, type: 'COLLISION', location: '教学楼', descript
 
 function view(name, symbols, overrides = {}) {
   const file = new URL(`../src/views/${name}.vue`, import.meta.url)
-  const source = readFileSync(file, 'utf8').split('<script setup>')[1].split('</script>')[0]
+  let source = readFileSync(file, 'utf8').split('<script setup>')[1].split('</script>')[0]
     .replace(/^import[\s\S]*?from ['"][^'"]+['"]\r?\n/gm, '')
+  if (['Incidents', 'UserIncidents'].includes(name)) {
+    const hook = readFileSync(new URL('../src/features/incidents/useIncidentWorkspace.js', import.meta.url), 'utf8').replace(/^import[\s\S]*?from ['"][^'"]+['"]\r?\n/gm, '').replace('export function', 'function')
+    source = hook + '\n' + source
+  }
   const messages = []
   const getAll = async () => ({ success: true, data: [] })
   const api = Object.fromEntries(['vehicles', 'workOrders', 'personnel', 'parkingLots', 'maintenance', 'accounts', 'accidents', 'violations', 'stations'].map(key => [key, { getAll }]))
@@ -23,7 +27,7 @@ function view(name, symbols, overrides = {}) {
     useRouter: () => ({ push: async () => {} }),
     ElMessage: { success: value => messages.push(value), error: value => messages.push(value) },
     ElMessageBox: { confirm: async () => {} },
-    ...overrides, api
+    ...overrides, api, ...Object.fromEntries(Object.keys(api).map(key => [key + "Api", api[key]]))
   }
   const instance = vm.runInNewContext(`${source}\n;({ ${symbols.join(', ')} })`, context)
   return { ...instance, messages, context }

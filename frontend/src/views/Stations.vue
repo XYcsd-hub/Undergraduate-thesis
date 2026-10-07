@@ -119,8 +119,9 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { OfficeBuilding } from '@element-plus/icons-vue'
-import api from '@/api'
-import { getErrorMessage, resetForm, stationPayload } from '@/utils/forms'
+import { stationsApi } from '@/features/energy/api'
+import { getErrorMessage, resetForm } from '@/shared/forms/fields'
+import { stationPayload } from '@/features/energy/forms'
 
 const stations = ref([])
 const dialogVisible = ref(false)
@@ -191,10 +192,10 @@ const handleSave = async () => {
   try {
     const payload = stationPayload(stationForm)
     if (isEdit.value) {
-      await api.stations.update(stationForm.id, payload)
+      await stationsApi.update(stationForm.id, payload)
       ElMessage.success('更新成功')
     } else {
-      await api.stations.create(payload)
+      await stationsApi.create(payload)
       ElMessage.success('添加成功')
     }
     dialogVisible.value = false
@@ -220,7 +221,7 @@ const handleStatusChange = async () => {
   saving.value = true
   try {
     if (!statusForm.newStatus) throw new Error('请选择新状态')
-    await api.stations.updateStatus(statusForm.id, statusForm.newStatus)
+    await stationsApi.updateStatus(statusForm.id, statusForm.newStatus)
     ElMessage.success('状态更新成功')
     statusDialogVisible.value = false
     refreshData()
@@ -234,7 +235,7 @@ const handleStatusChange = async () => {
 const handleDelete = async (row) => {
   try {
     await ElMessageBox.confirm(`确定删除电站 ${row.stationName}?`, '提示', { type: 'warning' })
-    await api.stations.delete(row.id)
+    await stationsApi.delete(row.id)
     ElMessage.success('删除成功')
     refreshData()
   } catch (error) {
@@ -244,7 +245,7 @@ const handleDelete = async (row) => {
 
 const refreshData = async () => {
   try {
-    const res = await api.stations.getAll()
+    const res = await stationsApi.getAll()
     if (res.success) {
       stations.value = res.data || []
     }

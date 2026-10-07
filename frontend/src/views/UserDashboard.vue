@@ -76,10 +76,12 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
-import api from '@/api'
-import { CAMPUS_CENTER, CAMPUS_PATH, createLifetime, createMarker, getPosition, loadAMap, markerContent, removeMarkers, subscribeAMapErrors, watchMapInitialization } from '@/utils/map'
-import MapStatus from '@/components/MapStatus.vue'
-import { createMapController, safelyDestroyMap, safelyRemoveMarkers } from '@/components/mapController'
+import { vehiclesApi, parkingLotsApi } from '@/features/fleet/api'
+import { stationsApi } from '@/features/energy/api'
+import { createLifetime, createMarker, getPosition, loadAMap, markerContent, removeMarkers, subscribeAMapErrors, watchMapInitialization } from '@/shared/maps'
+import { CAMPUS_CENTER, CAMPUS_PATH } from '@/features/fleet/mapConfig'
+import MapStatus from '@/shared/maps/MapStatus.vue'
+import { createMapController, safelyDestroyMap, safelyRemoveMarkers } from '@/shared/maps/controller'
 
 const mapRef = ref(null)
 const vehicleMapRef = ref(null)
@@ -124,9 +126,9 @@ const loadData = async () => {
   refreshing = true
   try {
     const [vehicleResponse, parkingResponse, stationResponse] = await Promise.all([
-      api.vehicles.getByStatus('IN_USE'),
-      api.parkingLots.getAll(),
-      api.stations.getAll()
+      vehiclesApi.getByStatus('IN_USE'),
+      parkingLotsApi.getAll(),
+      stationsApi.getAll()
     ])
     if (!lifetime.active) return
     vehicles.value = vehicleResponse.data || []

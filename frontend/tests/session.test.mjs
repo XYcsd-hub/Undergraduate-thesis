@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 const values = new Map()
 globalThis.localStorage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)), removeItem: key => values.delete(key) }
-const { clearSession, currentUser, getToken, saveSession, validateSession } = await import('../src/store/session.js')
+const { clearSession, currentUser, getToken, saveSession, validateSession } = await import('../src/features/accounts/session.js')
 const user = { id: 1, username: 'user1', name: '使用者', role: 'user' }
 
 test('a replaced token is revalidated and privileged checks can bypass the short cache', async () => {

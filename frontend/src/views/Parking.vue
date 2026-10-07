@@ -119,12 +119,14 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import api from '@/api'
-import { currentUser } from '@/store/session'
-import { CAMPUS_CENTER, CAMPUS_PATH, createLifetime, createMarker, getPosition, loadAMap, markerContent, removeMarkers, subscribeAMapErrors, watchMapInitialization } from '@/utils/map'
-import MapStatus from '@/components/MapStatus.vue'
-import { createMapController, safelyDestroyMap, safelyRemoveMarkers } from '@/components/mapController'
-import { parkingPayload, resetForm } from '@/utils/forms'
+import { parkingLotsApi } from '@/features/fleet/api'
+import { currentUser } from '@/features/accounts/session'
+import { createLifetime, createMarker, getPosition, loadAMap, markerContent, removeMarkers, subscribeAMapErrors, watchMapInitialization } from '@/shared/maps'
+import { CAMPUS_CENTER, CAMPUS_PATH } from '@/features/fleet/mapConfig'
+import MapStatus from '@/shared/maps/MapStatus.vue'
+import { createMapController, safelyDestroyMap, safelyRemoveMarkers } from '@/shared/maps/controller'
+import { parkingPayload } from '@/features/fleet/forms'
+import { resetForm } from '@/shared/forms/fields'
 
 const parkingLots = ref([])
 const isAdmin = computed(() => currentUser.value?.role === 'admin')
@@ -245,10 +247,10 @@ const handleSave = async () => {
   try {
     const formData = parkingPayload(parkingForm)
     if (isEdit.value) {
-      await api.parkingLots.update(parkingForm.id, formData)
+      await parkingLotsApi.update(parkingForm.id, formData)
       if (lifetime.active) ElMessage.success('更新成功')
     } else {
-      await api.parkingLots.create(formData)
+      await parkingLotsApi.create(formData)
       if (lifetime.active) ElMessage.success('添加成功')
     }
     if (!lifetime.active) return
@@ -266,7 +268,7 @@ const handleDelete = async (row) => {
   try {
     await ElMessageBox.confirm(`确定删除停车点 ${row.name}?`, '提示', { type: 'warning' })
     if (!lifetime.active || !isAdmin.value) return
-    await api.parkingLots.delete(row.id)
+    await parkingLotsApi.delete(row.id)
     if (!lifetime.active) return
     ElMessage.success('删除成功')
     refreshData()
@@ -279,7 +281,7 @@ const refreshData = async () => {
   if (!lifetime.active || refreshing) return
   refreshing = true
   try {
-    const res = await api.parkingLots.getAll()
+    const res = await parkingLotsApi.getAll()
     if (!lifetime.active) return
     if (res.success) {
       parkingLots.value = res.data || []
@@ -438,7 +440,7 @@ const updateChart = () => {
 }
 
 const initChart = async () => {
-  const echarts = await import('@/utils/charts')
+  const echarts = await import('@/shared/charts')
   if (!lifetime.active || !statisticsChartRef.value) return
   statisticsChart = echarts.init(statisticsChartRef.value)
   statisticsChart.setOption({

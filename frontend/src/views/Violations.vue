@@ -172,8 +172,11 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import api from '@/api'
-import { getErrorMessage, resetForm, toShanghaiDateTime, violationPayload } from '@/utils/forms'
+import { violationsApi } from '@/features/incidents/api'
+import { vehiclesApi } from '@/features/fleet/api'
+import { getErrorMessage, resetForm } from '@/shared/forms/fields'
+import { toShanghaiDateTime } from '@/shared/forms/datetime'
+import { violationPayload } from '@/features/incidents/forms'
 
 const violations = ref([])
 const vehicles = ref([])
@@ -272,7 +275,7 @@ const handleSave = async () => {
   if (saving.value) return
   saving.value = true
   try {
-    await api.violations.create(violationPayload(violationForm, vehicles.value))
+    await violationsApi.create(violationPayload(violationForm, vehicles.value))
     ElMessage.success('添加成功')
     addDialogVisible.value = false
     refreshData()
@@ -298,7 +301,7 @@ const handleViolation = async () => {
   try {
     const result = handleForm.handlingResult.trim()
     if (!result) throw new Error('请填写处理结果')
-    await api.violations.handle(handleForm.id, result, null)
+    await violationsApi.handle(handleForm.id, result, null)
     ElMessage.success('处理成功')
     handleDialogVisible.value = false
     refreshData()
@@ -321,7 +324,7 @@ const handleDelete = async (row) => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    await api.violations.delete(row.id)
+    await violationsApi.delete(row.id)
     ElMessage.success('删除成功')
     refreshData()
   } catch (error) {
@@ -333,7 +336,7 @@ const handleDelete = async (row) => {
 
 const refreshData = async () => {
   try {
-    const res = await api.violations.getAll()
+    const res = await violationsApi.getAll()
     if (res.success) {
       violations.value = res.data || []
     }
@@ -344,7 +347,7 @@ const refreshData = async () => {
 
 const loadVehicles = async () => {
   try {
-    const res = await api.vehicles.getAll()
+    const res = await vehiclesApi.getAll()
     if (res.success) {
       vehicles.value = res.data || []
     }

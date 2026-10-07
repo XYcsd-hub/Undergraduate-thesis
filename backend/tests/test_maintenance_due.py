@@ -6,7 +6,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def fixed_reminder_clock(monkeypatch):
-    import api_routes
+    import modules.maintenance.routes as api_routes
     monkeypatch.setattr(api_routes, "now", lambda: datetime(2026, 10, 7, 10))
 
 

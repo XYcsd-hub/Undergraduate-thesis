@@ -1,7 +1,7 @@
 {
-  "database": "undergraduate_test_live_2441d9dc485d4f67b87f35d24d01770d",
-  "logs": "D:\\Data\\.temp\\thesis-live-hf47uf4a",
-  "startedAt": "2026-10-07T10:30:45+0800",
+  "database": "undergraduate_test_live_9458c0c16d7748f6b7ed0e88e6881311",
+  "logs": "D:\\Data\\.temp\\thesis-live-9u7b86db",
+  "startedAt": "2026-10-07T14:21:49+0800",
   "databasePreserved": true,
   "apiContract": "passed",
   "browser": "passed",
@@ -10,7 +10,7 @@
   "liveDeepSeek": "not tested; no external request made",
   "result": "passed",
   "childServersStopped": true,
-  "finishedAt": "2026-10-07T10:31:22+0800",
+  "finishedAt": "2026-10-07T14:22:27+0800",
   "screenshots": [
     "verification\\screenshots\\live-admin-completed-dispatch.png",
     "verification\\screenshots\\live-admin-completed-work-order.png",

@@ -7,7 +7,8 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-import amap_proxy as proxy
+import integrations.maps.proxy as proxy
+import integrations.maps.settings as map_settings
 
 PUBLIC_KEY = "a" * 32
 PRIVATE_CODE = "b" * 32
@@ -18,7 +19,7 @@ def isolated_map_configuration(monkeypatch):
     for name in ENVIRONMENT_NAMES:
         monkeypatch.delenv(name, raising=False)
     # Never read/report the current user's real map configuration in assertions.
-    monkeypatch.setattr(proxy, "_registry_value", lambda name: "")
+    monkeypatch.setattr(map_settings, "_registry_value", lambda name: "")
     def no_network():
         raise RuntimeError("external map transport is disabled in this test")
     monkeypatch.setattr(proxy, "_client", no_network)
@@ -60,7 +61,7 @@ def test_public_config_modes_never_expose_security_code(map_client, monkeypatch)
 
 def test_environment_aliases_override_read_only_registry_fallback(monkeypatch):
     registered = {"UNDERGRADUATE_AMAP_JSAPI_KEY": PUBLIC_KEY, "UNDERGRADUATE_AMAP_SECURITY_CODE": PRIVATE_CODE}
-    monkeypatch.setattr(proxy, "_registry_value", lambda name: registered.get(name, ""))
+    monkeypatch.setattr(map_settings, "_registry_value", lambda name: registered.get(name, ""))
     assert proxy.read_map_settings().key == PUBLIC_KEY
     assert proxy.read_map_settings().security_code == PRIVATE_CODE
     monkeypatch.setenv("AMAP_JSAPI_KEY", "c" * 32)

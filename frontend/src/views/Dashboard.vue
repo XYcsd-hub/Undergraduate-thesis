@@ -109,10 +109,12 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import api from '@/api'
-import { CAMPUS_CENTER, CAMPUS_PATH, createLifetime, createMarker, getPosition, loadAMap, markerContent, removeMarkers, subscribeAMapErrors, watchMapInitialization } from '@/utils/map'
-import MapStatus from '@/components/MapStatus.vue'
-import { createMapController, safelyDestroyMap, safelyRemoveMarkers } from '@/components/mapController'
+import { dashboardApi } from '@/features/dashboard/api'
+import { vehiclesApi, parkingLotsApi } from '@/features/fleet/api'
+import { createLifetime, createMarker, getPosition, loadAMap, markerContent, removeMarkers, subscribeAMapErrors, watchMapInitialization } from '@/shared/maps'
+import { CAMPUS_CENTER, CAMPUS_PATH } from '@/features/fleet/mapConfig'
+import MapStatus from '@/shared/maps/MapStatus.vue'
+import { createMapController, safelyDestroyMap, safelyRemoveMarkers } from '@/shared/maps/controller'
 
 const stats = ref({
   totalVehicles: 0,
@@ -155,9 +157,9 @@ const refreshData = async () => {
   refreshing = true
   try {
     const [dashboardRes, vehiclesRes, parkingRes] = await Promise.all([
-      api.dashboard.getStats(),
-      api.vehicles.getAll(),
-      api.parkingLots.getAll()
+      dashboardApi.getStats(),
+      vehiclesApi.getAll(),
+      parkingLotsApi.getAll()
     ])
     if (!lifetime.active) return
 
@@ -360,7 +362,7 @@ const updateCharts = () => {
 }
 
 const initCharts = async () => {
-  const echarts = await import('@/utils/charts')
+  const echarts = await import('@/shared/charts')
   if (!lifetime.active) return
   const commonOptions = {
     tooltip: { trigger: 'item', renderMode: 'richText' },

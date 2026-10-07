@@ -1,0 +1,5 @@
+from core.orm import model
+
+Battery = model('Battery', 'batteries', {'id': 'long', 'batteryNumber': 'str', 'batteryModel': 'str', 'totalChargeCycles': 'int', 'usedChargeCycles': 'int', 'healthStatus': 'str', 'healthPercentage': 'float', 'currentVehicleId': 'long', 'currentVehicleNumber': 'str', 'stationId': 'long', 'stationName': 'str', 'lastSwapTime': 'datetime', 'nextEstimatedSwapTime': 'datetime', 'createTime': 'datetime', 'updateTime': 'datetime'}, (('batteryNumber',), ('currentVehicleId',)), required=('batteryNumber',), indexes=('stationId', 'currentVehicleId'), module=__name__, constraint_names={('currentVehicleId',): 'uq_batteries_current_vehicle'})
+
+BatteryStation = model('BatteryStation', 'battery_stations', {'id': 'long', 'stationName': 'str', 'stationCode': 'str', 'latitude': 'float', 'longitude': 'float', 'address': 'str', 'totalSlots': 'int', 'availableSlots': 'int', 'chargingSlots': 'int', 'totalBatteries': 'int', 'availableBatteries': 'int', 'status': 'str', 'createTime': 'datetime', 'updateTime': 'datetime'}, required=('stationName',), indexes=(), module=__name__)

@@ -104,7 +104,7 @@ def test_real_uvicorn_contains_faults_after_response_start(tmp_path, route, body
 
 @pytest.mark.parametrize("started", [False, True])
 def test_error_output_send_failure_does_not_escape_with_original_context(caplog, started):
-    from app import SanitizedExceptionMiddleware, unknown_error
+    from web.errors import SanitizedExceptionMiddleware, unknown_error
     original_secret = "synthetic-original-error-sentinel"
     output_secret = "synthetic-output-error-sentinel"
     async def downstream(scope, receive, send):

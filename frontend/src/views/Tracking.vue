@@ -115,11 +115,13 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
-import api from '@/api'
-import { currentUser } from '@/store/session'
-import { CAMPUS_CENTER, CAMPUS_PATH, createLifetime, createMarker, getPosition, loadAMap, markerContent, removeMarkers, subscribeAMapErrors, watchMapInitialization } from '@/utils/map'
-import MapStatus from '@/components/MapStatus.vue'
-import { createMapController, safelyDestroyMap, safelyRemoveMarkers } from '@/components/mapController'
+import { workOrdersApi } from '@/features/operations/api'
+import { vehiclesApi, parkingLotsApi } from '@/features/fleet/api'
+import { currentUser } from '@/features/accounts/session'
+import { createLifetime, createMarker, getPosition, loadAMap, markerContent, removeMarkers, subscribeAMapErrors, watchMapInitialization } from '@/shared/maps'
+import { CAMPUS_CENTER, CAMPUS_PATH } from '@/features/fleet/mapConfig'
+import MapStatus from '@/shared/maps/MapStatus.vue'
+import { createMapController, safelyDestroyMap, safelyRemoveMarkers } from '@/shared/maps/controller'
 
 const vehicles = ref([])
 const parkingLots = ref([])
@@ -300,7 +302,7 @@ const generateDispatchOrder = async (vehicle) => {
   }
   dispatching.value = true
   try {
-    const response = await api.workOrders.create({
+    const response = await workOrdersApi.create({
       type: 'DISPATCH', vehicleId: vehicle.id, vehicleNumber: vehicle.vehicleNumber,
       sourceParkingLotId: vehicle.parkingLotId, targetParkingLotId: dispatchTargetId.value, priority: 'NORMAL'
     })
@@ -321,8 +323,8 @@ const refreshData = async () => {
   refreshing = true
   try {
     const [vehiclesRes, parkingRes] = await Promise.all([
-      api.vehicles.getAll(),
-      api.parkingLots.getAll()
+      vehiclesApi.getAll(),
+      parkingLotsApi.getAll()
     ])
     if (!lifetime.active) return
     if (vehiclesRes.success) vehicles.value = vehiclesRes.data || []

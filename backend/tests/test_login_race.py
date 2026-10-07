@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
-import auth
+import modules.accounts.routes as auth
 from app import app
 from db import SessionLocal, engine
 from models import SystemSetting

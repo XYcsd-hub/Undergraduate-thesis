@@ -9,7 +9,8 @@ from config import DATABASE_URL
 config=context.config
 MIGRATION_URL=os.getenv("TEST_DATABASE_URL") or DATABASE_URL
 config.set_main_option("sqlalchemy.url", MIGRATION_URL.replace("%", "%%"))
-if config.config_file_name: fileConfig(config.config_file_name)
+if config.config_file_name:
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 target_metadata=Base.metadata
 
 def run_migrations_offline():

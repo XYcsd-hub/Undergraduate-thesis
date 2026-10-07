@@ -327,251 +327,53 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
-import { Refresh, Plus } from '@element-plus/icons-vue'
-import api from '@/api'
-import { accidentPayload, getErrorMessage, resetForm, toShanghaiDateTime, violationPayload } from '@/utils/forms'
+import { Plus, Refresh } from '@element-plus/icons-vue'
+import { useIncidentWorkspace } from '@/features/incidents/useIncidentWorkspace'
 
-const activeTab = ref('violations')
-const saving = ref(false)
-
-const violations = ref([])
-const violationSearchText = ref('')
-const violationFilterStatus = ref('')
-const violationFilterType = ref('')
-const violationDetailDialogVisible = ref(false)
-const selectedViolation = ref(null)
-
-const accidents = ref([])
-const accidentSearchText = ref('')
-const accidentFilterStatus = ref('')
-const accidentFilterType = ref('')
-const accidentDetailDialogVisible = ref(false)
-const selectedAccident = ref(null)
-
-const vehicles = ref([])
-const violationAddDialogVisible = ref(false)
-const accidentAddDialogVisible = ref(false)
-
-const newViolationForm = () => ({
-  type: '',
-  vehicleId: null,
-  location: '',
-  violationTime: toShanghaiDateTime(new Date()),
-  description: ''
-})
-const violationForm = reactive(newViolationForm())
-
-const newAccidentForm = () => ({
-  type: 'COLLISION',
-  vehicleId: null,
-  accidentTime: toShanghaiDateTime(new Date()),
-  location: '',
-  description: ''
-})
-const accidentForm = reactive(newAccidentForm())
-
-const filteredViolations = computed(() => {
-  return violations.value.filter(v => {
-    const matchSearch = !violationSearchText.value ||
-      v.violationNumber.includes(violationSearchText.value) ||
-      (v.vehicleNumber && v.vehicleNumber.includes(violationSearchText.value))
-    const matchStatus = !violationFilterStatus.value || v.status === violationFilterStatus.value
-    const matchType = !violationFilterType.value || v.type === violationFilterType.value
-    return matchSearch && matchStatus && matchType
-  })
-})
-
-const filteredAccidents = computed(() => {
-  return accidents.value.filter(a => {
-    const matchSearch = !accidentSearchText.value ||
-      a.accidentNumber.includes(accidentSearchText.value) ||
-      (a.vehicleNumber && a.vehicleNumber.includes(accidentSearchText.value))
-    const matchStatus = !accidentFilterStatus.value || a.status === accidentFilterStatus.value
-    const matchType = !accidentFilterType.value || a.type === accidentFilterType.value
-    return matchSearch && matchStatus && matchType
-  })
-})
-
-const countViolationsByStatus = (status) => violations.value.filter(v => v.status === status).length
-const countAccidentsByStatus = (status) => accidents.value.filter(a => a.status === status).length
-
-const getViolationTypeTagType = (type) => {
-  const types = {
-    ILLEGAL_PARKING: 'danger',
-    SPEEDING: 'warning',
-    WRONG_AREA: 'warning',
-    RUSHING_RED_LIGHT: 'danger',
-    TRESPASSING: 'danger'
-  }
-  return types[type] || 'info'
-}
-
-const getViolationTypeText = (type) => {
-  const texts = {
-    ILLEGAL_PARKING: '违规停车',
-    SPEEDING: '超速行驶',
-    WRONG_AREA: '区域外行驶',
-    RUSHING_RED_LIGHT: '闯红灯',
-    TRESPASSING: '闯入禁区'
-  }
-  return texts[type] || type
-}
-
-const getViolationStatusTagType = (status) => {
-  const types = {
-    DETECTED: 'info',
-    PENDING: 'warning',
-    PROCESSING: 'primary',
-    RESOLVED: 'success',
-    EXPIRED: 'info'
-  }
-  return types[status] || 'info'
-}
-
-const getViolationStatusText = (status) => {
-  const texts = {
-    DETECTED: '已检测',
-    PENDING: '待处理',
-    PROCESSING: '处理中',
-    RESOLVED: '已处理',
-    EXPIRED: '已过期'
-  }
-  return texts[status] || status
-}
-
-const getAccidentTypeText = (type) => {
-  const texts = {
-    COLLISION: '碰撞',
-    TURN_OVER: '侧翻',
-    FIRE: '自燃',
-    BATTERY_EXPLOSION: '电池爆炸',
-    OTHER: '其他'
-  }
-  return texts[type] || type
-}
-
-const getAccidentStatusTagType = (status) => {
-  const types = {
-    REPORTED: 'info',
-    INVESTIGATING: 'warning',
-    RESPONSIBILITY_DETERMINED: 'primary',
-    NEGOTIATING: 'warning',
-    RESOLVED: 'success',
-    CLOSED: 'info'
-  }
-  return types[status] || 'info'
-}
-
-const getAccidentStatusText = (status) => {
-  const texts = {
-    REPORTED: '已上报',
-    INVESTIGATING: '调查中',
-    RESPONSIBILITY_DETERMINED: '责任已认定',
-    NEGOTIATING: '协商中',
-    RESOLVED: '已解决',
-    CLOSED: '已结案'
-  }
-  return texts[status] || status
-}
-
-const formatDateTime = (date) => {
-  if (!date) return '-'
-  return new Date(date).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
-}
-
-const showAddDialog = () => {
-  if (activeTab.value === 'violations') {
-    showViolationAddDialog()
-  } else {
-    showAccidentAddDialog()
-  }
-}
-
-const showViolationAddDialog = () => {
-  resetForm(violationForm, newViolationForm())
-  violationAddDialogVisible.value = true
-}
-
-const handleViolationSave = async () => {
-  if (saving.value) return
-  saving.value = true
-  try {
-    await api.violations.create(violationPayload(violationForm, vehicles.value))
-    ElMessage.success('上报成功')
-    violationAddDialogVisible.value = false
-    refreshData()
-  } catch (error) {
-    ElMessage.error(getErrorMessage(error, '上报失败'))
-  } finally {
-    saving.value = false
-  }
-}
-
-const showViolationDetailDialog = (row) => {
-  selectedViolation.value = row
-  violationDetailDialogVisible.value = true
-}
-
-const showAccidentAddDialog = () => {
-  resetForm(accidentForm, newAccidentForm())
-  accidentAddDialogVisible.value = true
-}
-
-const handleAccidentSave = async () => {
-  if (saving.value) return
-  saving.value = true
-  try {
-    await api.accidents.create(accidentPayload(accidentForm, vehicles.value))
-    ElMessage.success('上报成功')
-    accidentAddDialogVisible.value = false
-    refreshData()
-  } catch (error) {
-    ElMessage.error(getErrorMessage(error, '上报失败'))
-  } finally {
-    saving.value = false
-  }
-}
-
-const showAccidentDetailDialog = (row) => {
-  selectedAccident.value = row
-  accidentDetailDialogVisible.value = true
-}
-
-const refreshData = async () => {
-  try {
-    const [violationRes, accidentRes] = await Promise.all([
-      api.violations.getAll(),
-      api.accidents.getAll()
-    ])
-    if (violationRes.success) {
-      violations.value = violationRes.data || []
-    }
-    if (accidentRes.success) {
-      accidents.value = accidentRes.data || []
-    }
-    ElMessage.success('数据已刷新')
-  } catch (error) {
-    ElMessage.error(getErrorMessage(error, '安全记录加载失败'))
-  }
-}
-
-const loadVehicles = async () => {
-  try {
-    const res = await api.vehicles.getAll()
-    if (res.success) {
-      vehicles.value = res.data || []
-    }
-  } catch (error) {
-    ElMessage.error(getErrorMessage(error, '车辆选项加载失败'))
-  }
-}
-
-onMounted(() => {
-  loadVehicles()
-  refreshData()
-})
+const {
+  activeTab,
+  saving,
+  violations,
+  violationSearchText,
+  violationFilterStatus,
+  violationFilterType,
+  violationDetailDialogVisible,
+  selectedViolation,
+  accidents,
+  accidentSearchText,
+  accidentFilterStatus,
+  accidentFilterType,
+  accidentDetailDialogVisible,
+  selectedAccident,
+  vehicles,
+  violationAddDialogVisible,
+  accidentAddDialogVisible,
+  newViolationForm,
+  violationForm,
+  newAccidentForm,
+  accidentForm,
+  filteredViolations,
+  filteredAccidents,
+  countViolationsByStatus,
+  countAccidentsByStatus,
+  getViolationTypeTagType,
+  getViolationTypeText,
+  getViolationStatusTagType,
+  getViolationStatusText,
+  getAccidentTypeText,
+  getAccidentStatusTagType,
+  getAccidentStatusText,
+  formatDateTime,
+  showAddDialog,
+  showViolationAddDialog,
+  handleViolationSave,
+  showViolationDetailDialog,
+  showAccidentAddDialog,
+  handleAccidentSave,
+  showAccidentDetailDialog,
+  refreshData,
+  loadVehicles
+} = useIncidentWorkspace({ canManage: false })
 </script>
 
 <style scoped>

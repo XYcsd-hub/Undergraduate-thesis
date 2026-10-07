@@ -146,8 +146,12 @@
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { MagicStick } from '@element-plus/icons-vue'
-import api from '@/api'
-import { getErrorMessage, maintenancePayload, resetForm, resolveVehicleId, toDateOnly } from '@/utils/forms'
+import { maintenanceApi } from '@/features/maintenance/api'
+import { vehiclesApi } from '@/features/fleet/api'
+import { getErrorMessage, resetForm } from '@/shared/forms/fields'
+import { maintenancePayload } from '@/features/maintenance/forms'
+import { resolveVehicleId } from '@/features/fleet/forms'
+import { toDateOnly } from '@/shared/forms/datetime'
 
 const maintenanceRecords = ref([])
 const vehicles = ref([])
@@ -184,7 +188,7 @@ const startDiagnosis = async () => {
   diagnosisError.value = ''
   diagnosisResult.value = null
   try {
-    const response = await api.maintenance.diagnose(description, diagnosisController.signal)
+    const response = await maintenanceApi.diagnose(description, diagnosisController.signal)
     diagnosisResult.value = response.data
   } catch (error) {
     if (error.code !== 'ERR_CANCELED') diagnosisError.value = getErrorMessage(error, '诊断失败，请稍后重试')
@@ -256,10 +260,10 @@ const handleSave = async () => {
   try {
     const payload = maintenancePayload(maintenanceForm, vehicles.value)
     if (isEdit.value) {
-      await api.maintenance.update(maintenanceForm.id, payload)
+      await maintenanceApi.update(maintenanceForm.id, payload)
       ElMessage.success('更新成功')
     } else {
-      await api.maintenance.create(payload)
+      await maintenanceApi.create(payload)
       ElMessage.success('添加成功')
     }
     dialogVisible.value = false
@@ -274,7 +278,7 @@ const handleSave = async () => {
 const handleDelete = async (row) => {
   try {
     await ElMessageBox.confirm(`确定删除此记录?`, '提示', { type: 'warning' })
-    await api.maintenance.delete(row.id)
+    await maintenanceApi.delete(row.id)
     ElMessage.success('删除成功')
     refreshData()
   } catch (error) {
@@ -284,7 +288,7 @@ const handleDelete = async (row) => {
 
 const showUpcomingDialog = async () => {
   try {
-    const res = await api.maintenance.getUpcoming()
+    const res = await maintenanceApi.getUpcoming()
     if (res.success) {
       upcomingRecords.value = res.data || []
     }
@@ -296,7 +300,7 @@ const showUpcomingDialog = async () => {
 
 const refreshData = async () => {
   try {
-    const [res, vehiclesRes] = await Promise.all([api.maintenance.getAll(), api.vehicles.getAll()])
+    const [res, vehiclesRes] = await Promise.all([maintenanceApi.getAll(), vehiclesApi.getAll()])
     vehicles.value = vehiclesRes.data || []
     if (res.success) {
       maintenanceRecords.value = res.data || []

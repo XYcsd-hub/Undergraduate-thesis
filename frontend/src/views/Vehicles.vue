@@ -139,9 +139,11 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import api from '@/api'
-import { currentUser } from '@/store/session'
-import { getErrorMessage, resetForm, toShanghaiDateTime, vehiclePayload } from '@/utils/forms'
+import { vehiclesApi, parkingLotsApi } from '@/features/fleet/api'
+import { currentUser } from '@/features/accounts/session'
+import { getErrorMessage, resetForm } from '@/shared/forms/fields'
+import { toShanghaiDateTime } from '@/shared/forms/datetime'
+import { vehiclePayload } from '@/features/fleet/forms'
 
 const isAdmin = computed(() => currentUser.value?.role === 'admin')
 
@@ -218,13 +220,13 @@ const formatDateTime = (date) => {
 const refreshData = async () => {
   try {
     // 获取车辆数据
-    const resVehicles = await api.vehicles.getAll()
+    const resVehicles = await vehiclesApi.getAll()
     if (resVehicles.success) {
       vehicles.value = resVehicles.data || []
     }
     
     // 获取停车点数据
-    const resParking = await api.parkingLots.getAll()
+    const resParking = await parkingLotsApi.getAll()
     if (resParking.success) {
       parkingLots.value = resParking.data || []
     }
@@ -255,10 +257,10 @@ const handleSave = async () => {
   try {
     const payload = vehiclePayload(vehicleForm)
     if (isEdit.value) {
-      await api.vehicles.update(vehicleForm.id, payload)
+      await vehiclesApi.update(vehicleForm.id, payload)
       ElMessage.success('更新成功')
     } else {
-      await api.vehicles.create(payload)
+      await vehiclesApi.create(payload)
       ElMessage.success('添加成功')
     }
     dialogVisible.value = false
@@ -287,7 +289,7 @@ const handleStatusChange = async () => {
   saving.value = true
   try {
     if (!statusForm.newStatus) throw new Error('请选择新状态')
-    await api.vehicles.updateStatus(statusForm.id, statusForm.newStatus, statusForm.reason)
+    await vehiclesApi.updateStatus(statusForm.id, statusForm.newStatus, statusForm.reason)
     ElMessage.success('状态更新成功')
     statusDialogVisible.value = false
     refreshData()
@@ -300,7 +302,7 @@ const handleStatusChange = async () => {
 
 const showHistoryDialog = async (row) => {
   try {
-    const res = await api.vehicles.getHistory(row.id)
+    const res = await vehiclesApi.getHistory(row.id)
     if (res.success) {
       statusHistory.value = res.data || []
     }
@@ -316,7 +318,7 @@ const handleDelete = async (row) => {
     await ElMessageBox.confirm(`确定删除车辆 ${row.vehicleNumber}?`, '提示', {
       type: 'warning'
     })
-    await api.vehicles.delete(row.id)
+    await vehiclesApi.delete(row.id)
     ElMessage.success('删除成功')
     refreshData()
   } catch (error) {

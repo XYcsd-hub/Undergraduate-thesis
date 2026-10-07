@@ -1,0 +1,50 @@
+{
+  "checkedAt": "2026-10-07T14:27:32.366647+08:00",
+  "backendModules": [
+    "accounts",
+    "fleet",
+    "operations",
+    "energy",
+    "incidents",
+    "maintenance",
+    "geofences",
+    "dashboard"
+  ],
+  "legacyBusinessRoutes": 116,
+  "tablesUnchanged": 14,
+  "dependencyCycles": 0,
+  "productionWildcardImports": 0,
+  "tests": {
+    "backendSqlite": {
+      "passed": 109,
+      "skippedMysqlOnly": 12
+    },
+    "backendArchitecture": {
+      "passed": 4
+    },
+    "mysqlIntegration": {
+      "passed": 12,
+      "database": "undergraduate_test_e39c4962927341adb3c17d83c8f7ac09"
+    },
+    "frontend": {
+      "passed": 55,
+      "skippedOptionalContract": 1
+    },
+    "build": "passed",
+    "browserSdkStub": "passed",
+    "liveApiContract": "passed",
+    "liveBrowser": "passed",
+    "apiRestartPersistence": "passed; real API process restarted, existing session and asset/account records preserved",
+    "realAMap": "passed",
+    "realAMapResponses": 85
+  },
+  "liveDatabase": "undergraduate_test_live_9458c0c16d7748f6b7ed0e88e6881311",
+  "formalDatabaseModified": false,
+  "gitSubmitted": false,
+  "gitPushed": false,
+  "limitations": [
+    "AMap uses the currently validated direct Key; authenticated security-proxy mode has no configured private code.",
+    "Real DeepSeek calls were not made.",
+    "Existing Element Plus bundle size warning remains."
+  ]
+}

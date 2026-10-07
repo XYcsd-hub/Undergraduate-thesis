@@ -22,7 +22,8 @@ def build_test_app(control=False):
     from starlette.background import BackgroundTask
     from starlette.responses import JSONResponse, StreamingResponse
     from sqlalchemy.exc import IntegrityError, StatementError
-    from app import app as production_app, lifespan
+    from app import app as production_app
+    from web.lifecycle import lifespan
     # The control reconstructs the previous handler-only design and supplies
     # real-server evidence that Starlette re-raises after a sanitized response.
     application = FastAPI(lifespan=lifespan, exception_handlers=production_app.exception_handlers) if control else production_app

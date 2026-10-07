@@ -217,8 +217,12 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import api from '@/api'
-import { accidentPayload, getErrorMessage, resetForm, resolveVehicleId, toShanghaiDateTime } from '@/utils/forms'
+import { accidentsApi } from '@/features/incidents/api'
+import { vehiclesApi } from '@/features/fleet/api'
+import { accidentPayload } from '@/features/incidents/forms'
+import { getErrorMessage, resetForm } from '@/shared/forms/fields'
+import { resolveVehicleId } from '@/features/fleet/forms'
+import { toShanghaiDateTime } from '@/shared/forms/datetime'
 
 const accidents = ref([])
 const vehicles = ref([])
@@ -323,10 +327,10 @@ const handleSave = async () => {
   try {
     const payload = accidentPayload(accidentForm, vehicles.value, isEdit.value)
     if (isEdit.value) {
-      await api.accidents.update(accidentForm.id, payload)
+      await accidentsApi.update(accidentForm.id, payload)
       ElMessage.success('更新成功')
     } else {
-      await api.accidents.create(payload)
+      await accidentsApi.create(payload)
       ElMessage.success('记录成功')
     }
     dialogVisible.value = false
@@ -345,7 +349,7 @@ const showDetailDialog = (row) => {
 
 const handleInsurance = async (row) => {
   try {
-    await api.accidents.update(row.id, { insuranceProcessed: true })
+    await accidentsApi.update(row.id, { insuranceProcessed: true })
     ElMessage.success('保险理赔已记录')
     refreshData()
   } catch (error) {
@@ -360,7 +364,7 @@ const handleDelete = async (row) => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    await api.accidents.delete(row.id)
+    await accidentsApi.delete(row.id)
     ElMessage.success('删除成功')
     refreshData()
   } catch (error) {
@@ -372,7 +376,7 @@ const handleDelete = async (row) => {
 
 const refreshData = async () => {
   try {
-    const [res, vehiclesRes] = await Promise.all([api.accidents.getAll(), api.vehicles.getAll()])
+    const [res, vehiclesRes] = await Promise.all([accidentsApi.getAll(), vehiclesApi.getAll()])
     vehicles.value = vehiclesRes.data || []
     if (res.success) {
       accidents.value = res.data || []

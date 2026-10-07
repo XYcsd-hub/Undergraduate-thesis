@@ -120,7 +120,7 @@ def test_dashboard_statistics_keep_legacy_counts_and_labels(client,admin_headers
     assert data["vehiclesByStatus"]=={"在用":2,"运维":0,"故障":0,"报废":0}
 
 def test_deepseek_error_mapping_and_response_validation(monkeypatch):
-    import app as backend
+    import integrations.diagnosis.client as backend
     monkeypatch.setattr(backend,"DEEPSEEK_API_KEY","test-key")
     class R:
         status_code=200
@@ -137,7 +137,7 @@ def test_deepseek_error_mapping_and_response_validation(monkeypatch):
 
 def test_deepseek_timeout_status_and_invalid_output(monkeypatch):
     import httpx
-    import app as backend
+    import integrations.diagnosis.client as backend
     monkeypatch.setattr(backend,"DEEPSEEK_API_KEY","test-key")
     def timeout(*args,**kwargs):
         assert kwargs["timeout"].connect==10

@@ -198,8 +198,10 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import api from '@/api'
-import { getErrorMessage, resetForm, workOrderPayload } from '@/utils/forms'
+import { workOrdersApi, personnelApi } from '@/features/operations/api'
+import { parkingLotsApi, vehiclesApi } from '@/features/fleet/api'
+import { getErrorMessage, resetForm } from '@/shared/forms/fields'
+import { workOrderPayload } from '@/features/operations/forms'
 
 const workOrders = ref([])
 const personnel = ref([])
@@ -315,7 +317,7 @@ const handleSave = async () => {
   mutating.value = true
   try {
     const saveData = workOrderPayload(workOrderForm, vehicles.value)
-    await api.workOrders.create(saveData)
+    await workOrdersApi.create(saveData)
     ElMessage.success('工单创建成功')
     dialogVisible.value = false
     refreshData()
@@ -340,7 +342,7 @@ const handleAssign = async () => {
   mutating.value = true
   try {
     if (!assignForm.personnelId) throw new Error('请选择运维人员')
-    await api.workOrders.assign(assignForm.id, assignForm.personnelId)
+    await workOrdersApi.assign(assignForm.id, assignForm.personnelId)
     ElMessage.success('派单成功')
     assignDialogVisible.value = false
     refreshData()
@@ -355,7 +357,7 @@ const handleAccept = async (row) => {
   if (mutating.value) return
   mutating.value = true
   try {
-    await api.workOrders.accept(row.id)
+    await workOrdersApi.accept(row.id)
     ElMessage.success('已接单')
     refreshData()
   } catch (error) {
@@ -369,7 +371,7 @@ const handleStart = async (row) => {
   if (mutating.value) return
   mutating.value = true
   try {
-    await api.workOrders.start(row.id)
+    await workOrdersApi.start(row.id)
     ElMessage.success('已开始执行')
     refreshData()
   } catch (error) {
@@ -394,7 +396,7 @@ const handleComplete = async () => {
   mutating.value = true
   try {
     if (!Number.isInteger(completeForm.rating) || completeForm.rating < 1 || completeForm.rating > 5) throw new Error('请选择 1 至 5 星评分')
-    await api.workOrders.complete(completeForm.id, completeForm.evaluation, completeForm.rating)
+    await workOrdersApi.complete(completeForm.id, completeForm.evaluation, completeForm.rating)
     ElMessage.success('工单已完成')
     completeDialogVisible.value = false
     refreshData()
@@ -414,7 +416,7 @@ const handleException = async (row) => {
       inputValidator: value => !!value?.trim() || '请输入异常原因'
     })
     mutating.value = true
-    await api.workOrders.exception(row.id, reason)
+    await workOrdersApi.exception(row.id, reason)
     ElMessage.success('已记录异常')
     refreshData()
   } catch (error) {
@@ -429,7 +431,7 @@ const handleCancel = async (row) => {
   try {
     await ElMessageBox.confirm('确定取消该工单吗？', '取消工单', { type: 'warning' })
     mutating.value = true
-    await api.workOrders.cancel(row.id)
+    await workOrdersApi.cancel(row.id)
     ElMessage.success('工单已取消')
     await refreshData()
   } catch (error) {
@@ -446,7 +448,7 @@ const handleDelete = async (row) => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    await api.workOrders.delete(row.id)
+    await workOrdersApi.delete(row.id)
     ElMessage.success('工单删除成功')
     refreshData()
   } catch (error) {
@@ -459,10 +461,10 @@ const handleDelete = async (row) => {
 const refreshData = async () => {
   try {
     const [ordersRes, personnelRes, parkingRes, vehiclesRes] = await Promise.all([
-      api.workOrders.getAll(),
-      api.personnel.getAll(),
-      api.parkingLots.getAll(),
-      api.vehicles.getAll()
+      workOrdersApi.getAll(),
+      personnelApi.getAll(),
+      parkingLotsApi.getAll(),
+      vehiclesApi.getAll()
     ])
 
     if (ordersRes.success) workOrders.value = ordersRes.data || []

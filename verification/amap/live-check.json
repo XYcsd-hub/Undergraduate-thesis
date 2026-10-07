@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-10-07T11:10:36.966+08:00",
+  "checkedAt": "2026-10-07T14:22:09.135+08:00",
   "sdk": "real online AMap JS API 2.0",
   "businessData": "isolated API fixtures; no database writes",
   "routes": [
@@ -51,5 +51,5 @@
   "retryVerified": true,
   "result": "passed",
   "childServersStopped": true,
-  "finishedAt": "2026-10-07T11:10:47.897+08:00"
+  "finishedAt": "2026-10-07T14:22:19.376+08:00"
 }
