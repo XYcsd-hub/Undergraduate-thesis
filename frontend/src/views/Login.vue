@@ -12,6 +12,7 @@
             <el-form-item prop="username">
               <el-input
                 v-model="loginForm.username"
+                maxlength="20"
                 placeholder="请输入用户名"
                 :prefix-icon="User"
                 size="large" />
@@ -19,6 +20,7 @@
             <el-form-item prop="password">
               <el-input
                 v-model="loginForm.password"
+                maxlength="128"
                 type="password"
                 placeholder="请输入密码"
                 :prefix-icon="Lock"
@@ -39,6 +41,7 @@
             <el-form-item prop="username">
               <el-input
                 v-model="registerForm.username"
+                maxlength="20"
                 placeholder="请输入用户名"
                 :prefix-icon="User"
                 size="large" />
@@ -46,6 +49,7 @@
             <el-form-item prop="password">
               <el-input
                 v-model="registerForm.password"
+                maxlength="128"
                 type="password"
                 placeholder="请输入密码"
                 :prefix-icon="Lock"
@@ -54,6 +58,7 @@
             <el-form-item prop="confirmPassword">
               <el-input
                 v-model="registerForm.confirmPassword"
+                maxlength="128"
                 type="password"
                 placeholder="请确认密码"
                 :prefix-icon="Lock"
@@ -80,6 +85,7 @@ import { ElMessage } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
 import api from '@/api'
 import { saveSession } from '@/store/session'
+import { getErrorMessage, resetForm } from '@/utils/forms'
 
 const router = useRouter()
 const loginFormRef = ref(null)
@@ -108,18 +114,21 @@ const validateConfirmPassword = (rule, value, callback) => {
 }
 
 const loginRules = {
-  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  username: [
+    { required: true, message: '请输入用户名', trigger: 'blur' },
+    { validator: (rule, value, callback) => value.trim().length >= 3 && value.trim().length <= 20 ? callback() : callback(new Error('用户名长度应为 3 至 20 位')), trigger: 'blur' }
+  ],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 }
 
 const registerRules = {
   username: [
     { required: true, message: '请输入用户名', trigger: 'blur' },
-    { min: 3, message: '用户名长度不能少于3位', trigger: 'blur' }
+    { validator: (rule, value, callback) => value.trim().length >= 3 && value.trim().length <= 20 ? callback() : callback(new Error('用户名长度应为 3 至 20 位')), trigger: 'blur' }
   ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, message: '密码长度不能少于6位', trigger: 'blur' }
+    { min: 6, max: 128, message: '密码长度应为 6 至 128 位', trigger: 'blur' }
   ],
   confirmPassword: [
     { required: true, message: '请确认密码', trigger: 'blur' },
@@ -128,34 +137,36 @@ const registerRules = {
 }
 
 const handleLogin = async () => {
-  if (!loginFormRef.value) return
+  if (!loginFormRef.value || loading.value) return
+  loading.value = true
   try {
     await loginFormRef.value.validate()
     loading.value = true
-    const response = await api.auth.login({ username: loginForm.username, password: loginForm.password })
+    const response = await api.auth.login({ username: loginForm.username.trim(), password: loginForm.password })
     saveSession(response.data.token, response.data.user)
     ElMessage.success(`欢迎, ${response.data.user.name || response.data.user.username}`)
     await router.push(response.data.user.role === 'admin' ? '/' : '/user-dashboard')
   } catch (error) {
-    if (error !== false) ElMessage.error(error.response?.data?.message || error.message || '登录失败')
+    if (error !== false) ElMessage.error(getErrorMessage(error, '登录失败'))
   } finally {
     loading.value = false
   }
 }
 
 const handleRegister = async () => {
-  if (!registerFormRef.value) return
+  if (!registerFormRef.value || registerLoading.value) return
 
+  registerLoading.value = true
   try {
     await registerFormRef.value.validate()
     registerLoading.value = true
-    await api.auth.register({ username: registerForm.username, password: registerForm.password })
+    await api.auth.register({ username: registerForm.username.trim(), password: registerForm.password })
     ElMessage.success('注册成功，请登录')
     activeTab.value = 'login'
     loginForm.username = registerForm.username
-    Object.assign(registerForm, { username: '', password: '', confirmPassword: '' })
+    resetForm(registerForm, { username: '', password: '', confirmPassword: '' })
   } catch (error) {
-    if (error !== false) ElMessage.error(error.response?.data?.message || error.message || '注册失败')
+    if (error !== false) ElMessage.error(getErrorMessage(error, '注册失败'))
   } finally {
     registerLoading.value = false
   }

@@ -93,8 +93,9 @@
             <el-button v-if="row.status === 'ASSIGNED'" size="small" type="success" :disabled="mutating" @click="handleAccept(row)">接单</el-button>
             <el-button v-if="row.status === 'ACCEPTED'" size="small" type="warning" :disabled="mutating" @click="handleStart(row)">开始</el-button>
             <el-button v-if="row.status === 'EXECUTING'" size="small" type="success" @click="showCompleteDialog(row)">完成</el-button>
-            <el-button v-if="row.status !== 'COMPLETED' && row.status !== 'CANCELLED'" size="small" type="danger" :disabled="mutating" @click="handleException(row)">异常</el-button>
-            <el-button size="small" type="danger" plain @click="handleDelete(row)">删除</el-button>
+            <el-button v-if="['ASSIGNED', 'ACCEPTED', 'EXECUTING'].includes(row.status)" size="small" type="danger" :disabled="mutating" @click="handleException(row)">异常</el-button>
+            <el-button v-if="['PENDING', 'ASSIGNED', 'ACCEPTED'].includes(row.status)" size="small" :disabled="mutating" @click="handleCancel(row)">取消</el-button>
+            <el-button v-if="['COMPLETED', 'EXCEPTION', 'CANCELLED'].includes(row.status)" size="small" type="danger" plain @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -112,7 +113,9 @@
           </el-select>
         </el-form-item>
         <el-form-item label="车辆编号">
-          <el-input v-model="workOrderForm.vehicleNumber" />
+          <el-select v-model="workOrderForm.vehicleId" placeholder="选择车辆" filterable style="width: 100%" @change="handleVehicleChange">
+            <el-option v-for="vehicle in vehicles" :key="vehicle.id" :label="vehicle.vehicleNumber" :value="vehicle.id" />
+          </el-select>
         </el-form-item>
         <el-form-item label="原停车点">
           <el-select v-model="workOrderForm.sourceParkingLotId" placeholder="选择原停车点" style="width: 100%">
@@ -196,10 +199,12 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '@/api'
+import { getErrorMessage, resetForm, workOrderPayload } from '@/utils/forms'
 
 const workOrders = ref([])
 const personnel = ref([])
 const parkingLots = ref([])
+const vehicles = ref([])
 const searchText = ref('')
 const mutating = ref(false)
 const filterStatus = ref('')
@@ -209,16 +214,15 @@ const assignDialogVisible = ref(false)
 const completeDialogVisible = ref(false)
 const dialogTitle = ref('创建工单')
 
-const workOrderForm = reactive({
+const newWorkOrderForm = () => ({
   type: 'DISPATCH',
-  vehicleNumber: '',
+  vehicleId: null,
   sourceParkingLotId: null,
   targetParkingLotId: null,
-  sourceArea: '',
-  targetArea: '',
   priority: 'NORMAL',
   description: ''
 })
+const workOrderForm = reactive(newWorkOrderForm())
 
 const assignForm = reactive({
   id: null,
@@ -298,39 +302,25 @@ const getParkingLotName = (parkingLotId) => {
 
 const showAddDialog = () => {
   dialogTitle.value = '创建工单'
-  Object.assign(workOrderForm, {
-    type: 'DISPATCH',
-    vehicleNumber: '',
-    sourceParkingLotId: null,
-    targetParkingLotId: null,
-    sourceArea: '',
-    targetArea: '',
-    priority: 'NORMAL',
-    description: ''
-  })
+  resetForm(workOrderForm, newWorkOrderForm())
   dialogVisible.value = true
+}
+
+const handleVehicleChange = (vehicleId) => {
+  workOrderForm.sourceParkingLotId = vehicles.value.find(vehicle => vehicle.id === vehicleId)?.parkingLotId || null
 }
 
 const handleSave = async () => {
   if (mutating.value) return
   mutating.value = true
   try {
-    // 将停车点ID转换为名称保存到后端
-    const saveData = { ...workOrderForm }
-    if (saveData.sourceParkingLotId) {
-      const lot = parkingLots.value.find(p => p.id === saveData.sourceParkingLotId)
-      saveData.sourceArea = lot ? lot.name : ''
-    }
-    if (saveData.targetParkingLotId) {
-      const lot = parkingLots.value.find(p => p.id === saveData.targetParkingLotId)
-      saveData.targetArea = lot ? lot.name : ''
-    }
+    const saveData = workOrderPayload(workOrderForm, vehicles.value)
     await api.workOrders.create(saveData)
     ElMessage.success('工单创建成功')
     dialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '创建失败')
+    ElMessage.error(getErrorMessage(error, '创建失败'))
   } finally {
     mutating.value = false
   }
@@ -349,12 +339,13 @@ const handleAssign = async () => {
   if (mutating.value) return
   mutating.value = true
   try {
+    if (!assignForm.personnelId) throw new Error('请选择运维人员')
     await api.workOrders.assign(assignForm.id, assignForm.personnelId)
     ElMessage.success('派单成功')
     assignDialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '派单失败')
+    ElMessage.error(getErrorMessage(error, '派单失败'))
   } finally {
     mutating.value = false
   }
@@ -368,7 +359,7 @@ const handleAccept = async (row) => {
     ElMessage.success('已接单')
     refreshData()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '接单失败')
+    ElMessage.error(getErrorMessage(error, '接单失败'))
   } finally {
     mutating.value = false
   }
@@ -382,7 +373,7 @@ const handleStart = async (row) => {
     ElMessage.success('已开始执行')
     refreshData()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+    ElMessage.error(getErrorMessage(error, '操作失败'))
   } finally {
     mutating.value = false
   }
@@ -402,12 +393,13 @@ const handleComplete = async () => {
   if (mutating.value) return
   mutating.value = true
   try {
+    if (!Number.isInteger(completeForm.rating) || completeForm.rating < 1 || completeForm.rating > 5) throw new Error('请选择 1 至 5 星评分')
     await api.workOrders.complete(completeForm.id, completeForm.evaluation, completeForm.rating)
     ElMessage.success('工单已完成')
     completeDialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+    ElMessage.error(getErrorMessage(error, '操作失败'))
   } finally {
     mutating.value = false
   }
@@ -418,14 +410,30 @@ const handleException = async (row) => {
   try {
     const { value: reason } = await ElMessageBox.prompt('请输入异常原因', '异常处理', {
       confirmButtonText: '确认',
-      cancelButtonText: '取消'
+      cancelButtonText: '取消',
+      inputValidator: value => !!value?.trim() || '请输入异常原因'
     })
     mutating.value = true
     await api.workOrders.exception(row.id, reason)
     ElMessage.success('已记录异常')
     refreshData()
   } catch (error) {
-    if (error !== 'cancel') ElMessage.error('操作失败')
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(getErrorMessage(error, '操作失败'))
+  } finally {
+    mutating.value = false
+  }
+}
+
+const handleCancel = async (row) => {
+  if (mutating.value) return
+  try {
+    await ElMessageBox.confirm('确定取消该工单吗？', '取消工单', { type: 'warning' })
+    mutating.value = true
+    await api.workOrders.cancel(row.id)
+    ElMessage.success('工单已取消')
+    await refreshData()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(getErrorMessage(error, '取消失败'))
   } finally {
     mutating.value = false
   }
@@ -438,33 +446,32 @@ const handleDelete = async (row) => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    console.log('正在删除工单，ID:', row.id)
-    const response = await api.workOrders.delete(row.id)
-    console.log('删除响应:', response)
+    await api.workOrders.delete(row.id)
     ElMessage.success('工单删除成功')
     refreshData()
   } catch (error) {
-    console.error('删除失败，错误详情:', error)
-    if (error !== 'cancel') {
-      ElMessage.error(`删除失败: ${error.response?.data?.message || error.message || '未知错误'}`)
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(getErrorMessage(error, '删除失败'))
     }
   }
 }
 
 const refreshData = async () => {
   try {
-    const [ordersRes, personnelRes, parkingRes] = await Promise.all([
+    const [ordersRes, personnelRes, parkingRes, vehiclesRes] = await Promise.all([
       api.workOrders.getAll(),
       api.personnel.getAll(),
-      api.parkingLots.getAll()
+      api.parkingLots.getAll(),
+      api.vehicles.getAll()
     ])
 
     if (ordersRes.success) workOrders.value = ordersRes.data || []
     if (personnelRes.success) personnel.value = personnelRes.data || []
     if (parkingRes.success) parkingLots.value = parkingRes.data || []
+    if (vehiclesRes.success) vehicles.value = vehiclesRes.data || []
 
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '工单数据加载失败')
+    ElMessage.error(getErrorMessage(error, '工单数据加载失败'))
   }
 }
 

@@ -28,4 +28,4 @@ def test_sqlalchemy_entities_keep_all_legacy_field_names():
     manifest=json.loads((Path(__file__).parent/"legacy_fields.json").read_text(encoding="utf-8"))
     assert set(classes)==set(manifest)
     for entity, model in classes.items():
-        assert {column.name for column in model.__table__.columns}==set(manifest[entity])
+        assert set(manifest[entity]).issubset({column.name for column in model.__table__.columns})

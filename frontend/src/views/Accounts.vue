@@ -39,12 +39,13 @@
     </div>
 
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="500px">
+      <el-alert v-if="formError" :title="formError" type="error" :closable="false" show-icon style="margin-bottom: 16px" />
       <el-form ref="formRef" :model="form" :rules="rules" label-width="80px">
         <el-form-item label="用户名" prop="username">
-          <el-input v-model="form.username" :disabled="isEdit" placeholder="请输入用户名" />
+          <el-input v-model="form.username" :disabled="isEdit" maxlength="20" placeholder="请输入用户名" />
         </el-form-item>
         <el-form-item label="姓名" prop="name">
-          <el-input v-model="form.name" placeholder="请输入姓名" />
+          <el-input v-model="form.name" maxlength="100" placeholder="请输入姓名" />
         </el-form-item>
         <el-form-item label="角色" prop="role">
           <el-select v-model="form.role" placeholder="请选择角色" style="width: 100%">
@@ -53,7 +54,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="密码" prop="password">
-          <el-input v-model="form.password" type="password" :placeholder="isEdit ? '留空表示不修改密码' : '请输入密码'" show-password />
+          <el-input v-model="form.password" type="password" maxlength="128" :placeholder="isEdit ? '留空表示不修改密码' : '请输入密码'" show-password />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -71,15 +72,18 @@ import { Plus, Edit, Delete, SwitchButton } from '@element-plus/icons-vue'
 import api from '@/api'
 import { clearSession, currentUser, setCurrentUser } from '@/store/session'
 import { useRouter } from 'vue-router'
+import { getErrorMessage, resetForm } from '@/utils/forms'
 
 const accounts = ref([])
 const dialogVisible = ref(false)
 const formRef = ref(null)
 const isEdit = ref(false)
 const submitting = ref(false)
+const formError = ref('')
 const router = useRouter()
 
 const defaultForm = {
+  id: null,
   username: '',
   name: '',
   role: 'user',
@@ -89,10 +93,13 @@ const defaultForm = {
 const form = reactive({ ...defaultForm })
 
 const rules = {
-  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  username: [
+    { required: true, message: '请输入用户名', trigger: 'blur' },
+    { validator: (rule, value, callback) => value.trim().length >= 3 && value.trim().length <= 20 ? callback() : callback(new Error('用户名长度应为 3 至 20 位')), trigger: 'blur' }
+  ],
   name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
   role: [{ required: true, message: '请选择角色', trigger: 'change' }],
-  password: [{ validator: (rule, value, callback) => (isEdit.value && !value) || (value && value.length >= 6) ? callback() : callback(new Error(isEdit.value ? '密码长度不能少于6位' : '请输入至少6位密码')), trigger: 'blur' }]
+  password: [{ validator: (rule, value, callback) => (isEdit.value && !value) || (value && value.length >= 6 && value.length <= 128) ? callback() : callback(new Error('密码长度应为 6 至 128 位')), trigger: 'blur' }]
 }
 
 const dialogTitle = computed(() => isEdit.value ? '编辑账号' : '添加账号')
@@ -102,19 +109,21 @@ const loadAccounts = async () => {
     const response = await api.accounts.getAll()
     accounts.value = response.data || []
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '账号加载失败')
+    ElMessage.error(getErrorMessage(error, '账号加载失败'))
   }
 }
 
 const handleAdd = () => {
   isEdit.value = false
-  Object.assign(form, defaultForm)
+  formError.value = ''
+  resetForm(form, defaultForm)
   dialogVisible.value = true
 }
 
 const handleEdit = (row) => {
   isEdit.value = true
-  Object.assign(form, {
+  formError.value = ''
+  resetForm(form, defaultForm, {
     id: row.id,
     username: row.username,
     name: row.name,
@@ -137,30 +146,51 @@ const handleDelete = async (row) => {
     )
     await api.accounts.delete(row.id)
     ElMessage.success('删除成功')
+    if (String(currentUser.value?.id) === String(row.id)) {
+      clearSession()
+      await router.push('/login')
+      return
+    }
     await loadAccounts()
   } catch (error) {
-    if (error !== 'cancel' && error !== 'close') ElMessage.error(error.response?.data?.message || error.message || '删除失败')
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(getErrorMessage(error, '删除失败'))
   }
 }
 
 const handleSubmit = async () => {
-  if (!formRef.value) return
+  if (!formRef.value || submitting.value) return
 
+  submitting.value = true
+  formError.value = ''
   try {
     await formRef.value.validate()
     submitting.value = true
-    const payload = { name: form.name, role: form.role }
+    const payload = { name: form.name.trim(), role: form.role }
+    if (!payload.name) throw new Error('请输入姓名')
     if (form.password) payload.password = form.password
     const response = isEdit.value
       ? await api.accounts.update(form.id, payload)
-      : await api.accounts.create({ ...payload, username: form.username, password: form.password })
-    if (isEdit.value && String(currentUser.value?.id) === String(form.id)) setCurrentUser(response.data)
+      : await api.accounts.create({ ...payload, username: form.username.trim(), password: form.password })
+    const editingCurrentAccount = isEdit.value && String(currentUser.value?.id) === String(form.id)
+    if (editingCurrentAccount) setCurrentUser(response.data)
     ElMessage.success(isEdit.value ? '修改成功' : '添加成功')
     dialogVisible.value = false
+    if (editingCurrentAccount && form.password) {
+      clearSession()
+      ElMessage.success('密码已更新，请重新登录')
+      await router.push('/login')
+      return
+    }
+    if (editingCurrentAccount && response.data.role === 'user') {
+      await router.push('/user-dashboard')
+      return
+    }
     await loadAccounts()
-    if (currentUser.value?.role === 'user') await router.push('/user-dashboard')
   } catch (error) {
-    if (error !== false) ElMessage.error(error.response?.data?.message || error.message || '保存失败')
+    if (error !== false) {
+      formError.value = getErrorMessage(error, '保存失败')
+      ElMessage.error(formError.value)
+    }
   } finally {
     submitting.value = false
   }
@@ -170,7 +200,7 @@ const handleLogout = async () => {
   try {
     await api.auth.logout()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '退出失败')
+    ElMessage.error(getErrorMessage(error, '退出失败'))
   } finally {
     clearSession()
     await router.push('/login')

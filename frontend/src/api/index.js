@@ -1,6 +1,6 @@
 import axios from 'axios'
-import { ElMessage } from 'element-plus'
 import { clearSession, getToken } from '@/store/session'
+import { apiErrorMessage } from '@/utils/http'
 
 const api = axios.create({
   baseURL: '/api',
@@ -19,13 +19,13 @@ api.interceptors.response.use(
     return body
   },
   error => {
-    if (error.response?.status === 401) {
+    error.message = apiErrorMessage(error)
+    const authFormRequest = /\/auth\/(login|register)$/.test(error.config?.url || '')
+    const requestToken = error.config?.headers?.Authorization
+    if (error.response?.status === 401 && !authFormRequest && requestToken === `Bearer ${getToken()}`) {
       clearSession()
-      if (window.location.pathname !== '/login') window.location.assign('/login')
-    } else if (error.response?.status === 403) {
-      ElMessage.error(error.response.data?.detail || error.response.data?.message || '无权执行此操作')
+      if (!error.config?.skipAuthRedirect && window.location.pathname !== '/login') window.location.assign('/login')
     }
-    console.error('API Error:', error)
     return Promise.reject(error)
   }
 )
@@ -40,7 +40,7 @@ export default {
   auth: {
     login: (data) => api.post('/auth/login', data),
     register: (data) => api.post('/auth/register', data),
-    me: () => api.get('/auth/me'),
+    me: () => api.get('/auth/me', { skipAuthRedirect: true }),
     logout: () => api.post('/auth/logout'),
     changePassword: (data) => api.put('/auth/password', data)
   },

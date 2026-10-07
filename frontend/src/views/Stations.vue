@@ -60,7 +60,7 @@
                 :style="{ left: getStationX(station) + '%', top: getStationY(station) + '%' }"
                 @click="showStationDetail(station)"
               >
-                <el-icon><Office /></el-icon>
+                <el-icon><OfficeBuilding /></el-icon>
               </div>
             </template>
             <el-empty v-if="stations.length && !stations.some(getStationPosition)" description="暂无电站定位信息" :image-size="70" />
@@ -79,6 +79,12 @@
         </el-form-item>
         <el-form-item label="总槽位">
           <el-input-number v-model="stationForm.totalSlots" :min="1" />
+        </el-form-item>
+        <el-form-item label="纬度">
+          <el-input-number v-model="stationForm.latitude" :min="-90" :max="90" :precision="6" :controls="false" placeholder="暂无定位可留空" />
+        </el-form-item>
+        <el-form-item label="经度">
+          <el-input-number v-model="stationForm.longitude" :min="-180" :max="180" :precision="6" :controls="false" placeholder="暂无定位可留空" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -112,7 +118,9 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { OfficeBuilding } from '@element-plus/icons-vue'
 import api from '@/api'
+import { getErrorMessage, resetForm, stationPayload } from '@/utils/forms'
 
 const stations = ref([])
 const dialogVisible = ref(false)
@@ -121,11 +129,15 @@ const dialogTitle = ref('添加电站')
 const isEdit = ref(false)
 const saving = ref(false)
 
-const stationForm = reactive({
+const newStationForm = () => ({
+  id: null,
   stationName: '',
   address: '',
-  totalSlots: 10
+  totalSlots: 10,
+  latitude: null,
+  longitude: null
 })
+const stationForm = reactive(newStationForm())
 
 const statusForm = reactive({
   id: null,
@@ -162,19 +174,14 @@ const showStationDetail = (station) => {
 const showAddDialog = () => {
   isEdit.value = false
   dialogTitle.value = '添加电站'
-  Object.assign(stationForm, {
-    stationName: '',
-    address: '',
-    totalSlots: 10,
-    totalBatteries: 20
-  })
+  resetForm(stationForm, newStationForm())
   dialogVisible.value = true
 }
 
 const showEditDialog = (row) => {
   isEdit.value = true
   dialogTitle.value = '编辑电站'
-  Object.assign(stationForm, { ...row })
+  resetForm(stationForm, newStationForm(), row)
   dialogVisible.value = true
 }
 
@@ -182,17 +189,18 @@ const handleSave = async () => {
   if (saving.value) return
   saving.value = true
   try {
+    const payload = stationPayload(stationForm)
     if (isEdit.value) {
-      await api.stations.update(stationForm.id, stationForm)
+      await api.stations.update(stationForm.id, payload)
       ElMessage.success('更新成功')
     } else {
-      await api.stations.create(stationForm)
+      await api.stations.create(payload)
       ElMessage.success('添加成功')
     }
     dialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+    ElMessage.error(getErrorMessage(error, '操作失败'))
   } finally {
     saving.value = false
   }
@@ -211,12 +219,13 @@ const handleStatusChange = async () => {
   if (saving.value) return
   saving.value = true
   try {
+    if (!statusForm.newStatus) throw new Error('请选择新状态')
     await api.stations.updateStatus(statusForm.id, statusForm.newStatus)
     ElMessage.success('状态更新成功')
     statusDialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+    ElMessage.error(getErrorMessage(error, '操作失败'))
   } finally {
     saving.value = false
   }
@@ -229,7 +238,7 @@ const handleDelete = async (row) => {
     ElMessage.success('删除成功')
     refreshData()
   } catch (error) {
-    if (error !== 'cancel') ElMessage.error('删除失败')
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(getErrorMessage(error, '删除失败'))
   }
 }
 
@@ -240,7 +249,7 @@ const refreshData = async () => {
       stations.value = res.data || []
     }
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '电站数据加载失败')
+    ElMessage.error(getErrorMessage(error, '电站数据加载失败'))
   }
 }
 

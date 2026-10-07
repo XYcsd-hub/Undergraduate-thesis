@@ -1,0 +1,17 @@
+{
+  "database": "undergraduate_test_live_94bdac67879945a2982705f4d95e8cea",
+  "logs": "D:\\Data\\.temp\\thesis-live-737ph5r5",
+  "startedAt": "2026-10-07T10:21:14+0800",
+  "databasePreserved": true,
+  "apiContract": "passed",
+  "browser": "passed",
+  "liveAMap": "not tested; no key configured",
+  "liveDeepSeek": "not tested; no external request made",
+  "result": "passed",
+  "childServersStopped": true,
+  "finishedAt": "2026-10-07T10:21:36+0800",
+  "screenshots": [
+    "verification\\screenshots\\live-admin-completed-work-order.png",
+    "verification\\screenshots\\live-user-own-incidents.png"
+  ]
+}

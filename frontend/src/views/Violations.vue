@@ -94,15 +94,15 @@
           </el-select>
         </el-form-item>
         <el-form-item label="车辆">
-          <el-select v-model="violationForm.vehicleNumber" placeholder="请选择车辆" style="width: 100%">
-            <el-option v-for="vehicle in vehicles" :key="vehicle.id" :label="vehicle.vehicleNumber" :value="vehicle.vehicleNumber" />
+          <el-select v-model="violationForm.vehicleId" placeholder="请选择车辆" filterable style="width: 100%">
+            <el-option v-for="vehicle in vehicles" :key="vehicle.id" :label="vehicle.vehicleNumber" :value="vehicle.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="位置">
           <el-input v-model="violationForm.location" placeholder="请输入违规位置" />
         </el-form-item>
         <el-form-item label="违规时间">
-          <el-date-picker v-model="violationForm.violationTime" type="datetime" placeholder="请选择违规时间" style="width: 100%" />
+          <el-date-picker v-model="violationForm.violationTime" type="datetime" value-format="YYYY-MM-DDTHH:mm:ssZ" placeholder="请选择违规时间" style="width: 100%" />
         </el-form-item>
         <el-form-item label="描述">
           <el-input v-model="violationForm.description" type="textarea" placeholder="请输入违规描述" />
@@ -125,7 +125,7 @@
       </el-form>
       <template #footer>
         <el-button @click="handleDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleViolation">确认处理</el-button>
+        <el-button type="primary" :loading="saving" :disabled="saving" @click="handleViolation">确认处理</el-button>
       </template>
     </el-dialog>
 
@@ -171,8 +171,9 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '@/api'
+import { getErrorMessage, resetForm, toShanghaiDateTime, violationPayload } from '@/utils/forms'
 
 const violations = ref([])
 const vehicles = ref([])
@@ -185,13 +186,14 @@ const detailDialogVisible = ref(false)
 const saving = ref(false)
 const selectedViolation = ref(null)
 
-const violationForm = reactive({
+const newViolationForm = () => ({
   type: '',
-  vehicleNumber: '',
+  vehicleId: null,
   location: '',
-  violationTime: null,
+  violationTime: toShanghaiDateTime(new Date()),
   description: ''
 })
+const violationForm = reactive(newViolationForm())
 
 const handleForm = reactive({
   id: null,
@@ -258,17 +260,11 @@ const getStatusText = (status) => {
 
 const formatDateTime = (date) => {
   if (!date) return '-'
-  return new Date(date).toLocaleString('zh-CN')
+  return new Date(date).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
 }
 
 const showAddDialog = () => {
-  Object.assign(violationForm, {
-    type: '',
-    vehicleNumber: '',
-    location: '',
-    violationTime: null,
-    description: ''
-  })
+  resetForm(violationForm, newViolationForm())
   addDialogVisible.value = true
 }
 
@@ -276,12 +272,12 @@ const handleSave = async () => {
   if (saving.value) return
   saving.value = true
   try {
-    await api.violations.create(violationForm)
+    await api.violations.create(violationPayload(violationForm, vehicles.value))
     ElMessage.success('添加成功')
     addDialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error('添加失败')
+    ElMessage.error(getErrorMessage(error, '添加失败'))
   } finally {
     saving.value = false
   }
@@ -297,13 +293,19 @@ const showHandleDialog = (row) => {
 }
 
 const handleViolation = async () => {
+  if (saving.value) return
+  saving.value = true
   try {
-    await api.violations.handle(handleForm.id, handleForm.handlingResult, null)
+    const result = handleForm.handlingResult.trim()
+    if (!result) throw new Error('请填写处理结果')
+    await api.violations.handle(handleForm.id, result, null)
     ElMessage.success('处理成功')
     handleDialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error('处理失败')
+    ElMessage.error(getErrorMessage(error, '处理失败'))
+  } finally {
+    saving.value = false
   }
 }
 
@@ -323,8 +325,8 @@ const handleDelete = async (row) => {
     ElMessage.success('删除成功')
     refreshData()
   } catch (error) {
-    if (error !== 'cancel') {
-      ElMessage.error('删除失败')
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(getErrorMessage(error, '删除失败'))
     }
   }
 }
@@ -336,7 +338,7 @@ const refreshData = async () => {
       violations.value = res.data || []
     }
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '违规记录加载失败')
+    ElMessage.error(getErrorMessage(error, '违规记录加载失败'))
   }
 }
 
@@ -347,7 +349,7 @@ const loadVehicles = async () => {
       vehicles.value = res.data || []
     }
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '车辆选项加载失败')
+    ElMessage.error(getErrorMessage(error, '车辆选项加载失败'))
   }
 }
 

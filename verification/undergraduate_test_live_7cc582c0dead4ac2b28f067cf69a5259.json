@@ -1,0 +1,21 @@
+{
+  "database": "undergraduate_test_live_7cc582c0dead4ac2b28f067cf69a5259",
+  "logs": "D:\\Data\\.temp\\thesis-live-b6il5dvb",
+  "startedAt": "2026-10-07T10:26:04+0800",
+  "databasePreserved": true,
+  "apiContract": "passed",
+  "browser": "failed",
+  "restartPersistence": "pending",
+  "liveAMap": "not tested; no key configured",
+  "liveDeepSeek": "not tested; no external request made",
+  "result": "failed",
+  "failureType": "RuntimeError",
+  "childServersStopped": true,
+  "finishedAt": "2026-10-07T10:26:45+0800",
+  "screenshots": [
+    "verification\\screenshots\\live-admin-completed-work-order.png",
+    "verification\\screenshots\\live-admin-edit-to-new-vehicle.png",
+    "verification\\screenshots\\live-failure.png",
+    "verification\\screenshots\\live-user-own-incidents.png"
+  ]
+}

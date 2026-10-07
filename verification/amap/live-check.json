@@ -1,0 +1,55 @@
+{
+  "checkedAt": "2026-10-07T11:10:36.966+08:00",
+  "sdk": "real online AMap JS API 2.0",
+  "businessData": "isolated API fixtures; no database writes",
+  "routes": [
+    {
+      "route": "/tracking",
+      "maps": [
+        "map"
+      ],
+      "completed": true,
+      "vehicleCoordinatesVerified": true
+    },
+    {
+      "route": "/parking",
+      "maps": [
+        "parking-map"
+      ],
+      "completed": true,
+      "vehicleCoordinatesVerified": false
+    },
+    {
+      "route": "/user-dashboard",
+      "maps": [
+        "user-map",
+        "vehicle-map"
+      ],
+      "completed": true,
+      "vehicleCoordinatesVerified": true
+    },
+    {
+      "route": "/",
+      "maps": [
+        "dashboard-map"
+      ],
+      "completed": true,
+      "vehicleCoordinatesVerified": true
+    }
+  ],
+  "screenshots": [
+    "verification\\amap\\tracking-live.png",
+    "verification\\amap\\parking-live.png",
+    "verification\\amap\\user-live.png",
+    "verification\\amap\\dashboard-live.png"
+  ],
+  "liveResponses": 85,
+  "authErrors": [],
+  "pageErrors": [],
+  "mode": "direct",
+  "securityConfigured": false,
+  "retryVerified": true,
+  "result": "passed",
+  "childServersStopped": true,
+  "finishedAt": "2026-10-07T11:10:47.897+08:00"
+}

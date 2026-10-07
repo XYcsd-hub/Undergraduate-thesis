@@ -1,103 +1,91 @@
 # 校园共享电动车管理系统
 
-校园共享电动车运维调度管理系统的毕业设计项目。项目采用前后端分离结构，提供车辆与电池管理、停车点与换电站管理、运维工单、安全事件、维保和数据看板等功能。
+毕业设计用的本机及受控答辩演示项目。前端使用 Vue 3，后端使用 Python/FastAPI，业务数据和账户持久化在本机 MySQL。服务默认只监听 `127.0.0.1:8080`；浏览器本地保存登录令牌和必要用户信息，不保存账号密码或模拟业务数据库。
 
-> 当前仓库配置面向本地演示：后端使用 H2 内存数据库，前端登录使用浏览器 `localStorage` 中的模拟账号。它尚未配置生产环境身份认证或持久化数据库，请勿直接用于生产部署。
+## 功能与权限
 
-## 功能模块
+- 管理员管理车辆、停车点、围栏、运维人员、电池、换电站、工单、维保以及事件处理。
+- 普通使用者查询车辆、停车点和换电站，上报违规或事故，并查看自己的事件。资产修改、删除和工单动作由后端限制为管理员权限。
+- 工单状态转换、人员占用、停车容量和电池归属在事务中校验；受控演示通过数据库写锁串行业务写入，优先保证一致性。
+- 地图只显示具备有效坐标的资源；未上报位置不生成随机位置。围栏支持圆形和多边形，地图和规则校验使用相同坐标输入。
+- 看板统计来自数据库；需求预测明确标注为当前车辆数量驱动的规则估算，未接入历史需求预测模型。
 
-- **数据看板**：查看运营统计、区域分析、时间分析和需求预测。
-- **车辆与定位**：管理车辆信息、状态、电量、位置及状态变化记录。
-- **停车与电子围栏**：管理停车点、停车位和地理围栏，并检查区域与停车违规。
-- **电池与换电站**：管理电池健康、电池位置、充电周期和换电站状态。
-- **运维调度**：管理运维人员、工单分配、接单、处理和完成流程。
-- **安全与维保**：处理违规、事故、安全上报和车辆维保记录。
-- **角色界面**：提供管理员管理页面和普通使用者页面；当前角色校验由前端演示逻辑实现。
+## 环境与结构
 
-## 技术栈
-
-| 部分 | 技术 |
-| --- | --- |
-| 前端 | Vue 3、Vue Router、Element Plus、Axios、ECharts、Vite |
-| 后端 | Java 21、Spring Boot 3.2、Spring Data JPA、MyBatis-Plus、H2 |
-
-## 项目结构
+需要可正常运行的 Python 3.11+、本机 MySQL 8.0+、Node.js 18+ 和 npm。数据库固定为 `localhost:3306/undergraduate`，使用 `utf8mb4` 和大小写敏感排序规则 `utf8mb4_0900_as_cs`。
 
 ```text
-.
-├── backend/              # Spring Boot REST API
-│   ├── src/main/java/    # Controller、Service、Repository、Entity
-│   └── src/main/resources/application.properties
-└── frontend/             # Vue 3 + Vite 单页应用
-    ├── src/api/          # 后端 API 封装
-    ├── src/router/       # 页面路由及前端角色限制
-    └── src/views/        # 业务页面
+backend/       FastAPI 路由、认证、输入校验、业务事务、SQLAlchemy 模型
+  migrations/  固定版本的 Alembic 数据库迁移
+  tests/       API、权限、业务和真实迁移回归
+frontend/      Vue 3、Element Plus、ECharts、Vite
+  src/utils/   表单、日期、地图、请求和图表公共逻辑
+  tests/       单元测试及隔离浏览器验证
 ```
 
-## 环境要求
+## 首次启动（Windows）
 
-- JDK 21
-- Maven 3.6 或更高版本
-- Node.js 18 或更高版本，以及 npm
+完成下方依赖安装、数据库初始化和首次管理员创建后，双击根目录的 [启动项目.cmd](启动项目.cmd)，会分别打开后端与前端两个终端并启动服务。终端在服务停止或报错后保持打开，便于查看输出；在对应终端按 `Ctrl+C` 停止该服务。默认前端地址为 `http://localhost:5173`，后端为 `http://127.0.0.1:8080`。需要只检查启动条件时，执行 `启动项目.cmd --check`。
 
-## 本地运行
+在 `backend` 目录准备虚拟环境。以下 `py` 命令需要该启动器已可用；否则改用已确认可运行的 Python 解释器完整路径，不使用 Microsoft Store 的执行别名。
 
-在项目根目录打开两个终端，分别启动后端和前端。
-
-### 1. 启动后端
-
-```bash
+```powershell
 cd backend
-mvn spring-boot:run
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.lock
+# 若现有 .venv 由 uv 创建且没有 pip，使用：
+uv pip install --python .venv\Scripts\python.exe -r requirements.lock
 ```
 
-后端默认监听 `http://localhost:8080`，API 路径以 `/api` 开头。H2 控制台地址为 `http://localhost:8080/h2-console`。应用启动时会在空数据库中插入少量停车点和车辆演示数据。
+从 `backend/.env.example` 复制 `.env`，只设置监听地址、端口等非敏感选项。数据库凭据使用本机环境变量 `DB_USERNAME`、`DB_PASSWORD`；实际凭据不写入配置、源码或提交文件，不使用服务器数据库凭据。
 
-### 2. 启动前端
+首次初始化需要显式执行：
 
-```bash
+```powershell
+.\.venv\Scripts\python.exe init_db.py
+.\.venv\Scripts\python.exe bootstrap.py
+# 可选：仅在空车辆/停车点数据库中插入演示资产
+.\.venv\Scripts\python.exe seed_demo.py
+.\start.bat
+```
+
+`bootstrap.py` 交互输入首个管理员密码，要求至少 8 位；也可从本机 `BOOTSTRAP_ADMIN_PASSWORD` 环境变量读取。没有默认弱密码账号，普通账户通过注册创建。普通启动只检查数据库版本，不自动建表、升级、插入样例或重置账户。已有数据库升级与历史冲突处理见 [后端说明](backend/README.md)。
+
+在第二个终端启动前端：
+
+```powershell
 cd frontend
 npm ci
 npm run dev
 ```
 
-Vite 默认地址为 `http://localhost:5173`。开发服务器会将 `/api` 请求代理到 `http://localhost:8080`。
+浏览器打开 `http://localhost:5173`。开发服务器把 `/api` 代理到本机后端。前端使用 `npm run build` 构建；`npm run preview` 用于本机预览构建结果，后端需另行运行。
 
-也可以在 `frontend` 目录执行 `npm run build` 构建前端静态文件，或执行 `npm run preview` 本地预览构建产物。
+## 可选地图与 AI
 
-## 演示账号
+地图通过本机后端自动配置，前端无需填写 `.env.local`。根目录的 [配置地图.cmd](配置地图.cmd) 会打开本机隐藏输入的配置工具，把 `UNDERGRADUATE_AMAP_JSAPI_KEY`（Web 端 JS API Key）及 `UNDERGRADUATE_AMAP_SECURITY_CODE`（安全密钥）保存到 Windows 用户环境；不在源码、配置文件、命令行参数或日志里保存实际值。配置后重新启动后端即可生效，也可直接在进程环境设置这些变量。后端兼容 `AMAP_JSAPI_KEY`、`AMAP_SECURITY_CODE` 别名。
 
-首次在浏览器登录时，前端会在当前浏览器的 `localStorage` 中初始化以下账号：
+前端从 `/map/config` 读取公开 Key 及代理地址，安全密钥只由后端 `/_AMapService` 代理附加。配置了对应安全密钥时自动启用代理；已验证仍可直连的旧 Key 保留兼容模式。新申请 Key 应同时配置对应安全密钥，要求见 [高德官方说明](https://lbs.amap.com/api/javascript-api-v2/guide/abc/jscode)。本机已有的公开 Key 可以由 `backend/setup_amap.py --import-project-key` 从项目原版本恢复，但只有当前用户环境没有不同 Key 时才会执行恢复。
 
-| 角色 | 用户名 | 密码 |
-| --- | --- | --- |
-| 管理员 | `admin` | `123456` |
-| 使用者 | `user1` | `123456` |
+开发和构建预览都代理 `/map` 与 `/_AMapService` 到同一个本机后端；无需另装 Nginx 或租用代理服务器。高级部署仍可用进程环境 `VITE_AMAP_KEY`、`VITE_AMAP_SERVICE_HOST` 显式覆盖公开配置，不要把安全密钥放入任何 `VITE_` 变量。
 
-账号、密码和模拟令牌都保存在浏览器端。这仅用于毕业设计演示，不构成后端认证或安全的用户管理机制。清除浏览器站点数据会重置本地账号。
+地图未配置、脚本加载失败或超时时会显示明确提示，并可通过“重试加载地图”按钮重试；列表与核心业务仍可使用。车辆没有实际 GPS 时不生成位置标记。AI 维保诊断为可选管理员功能，密钥仅放在后端 `DEEPSEEK_API_KEY`，模型由 `DEEPSEEK_MODEL` 配置；不将后端密钥传给浏览器。
 
-## 数据与配置说明
+## 验证与数据维护
 
-- 后端数据库默认配置为 `jdbc:h2:mem:evdb`，数据只存在于运行中的后端进程；重启后端后数据会重置，并重新初始化演示数据。
-- 后端监听端口、数据库连接和 H2 控制台设置位于 `backend/src/main/resources/application.properties`。
-- 前端 API 请求使用相对路径 `/api`，本地代理配置位于 `frontend/vite.config.js`。
-- 地图页面依赖高德地图 JS API。部署或分享项目时，请在 `frontend/index.html` 中配置由你管理的地图密钥，并按高德地图平台要求设置密钥安全策略；不要提交私有密钥。
+后端 SQLite 回归使用临时测试库，MySQL 回归必须使用独立库，测试会重建测试库业务表。不要指向正式 `undergraduate` 库。无需在命令行输入数据库密码的入口为：
 
-## API 概览
+```powershell
+cd backend
+.\.venv\Scripts\python.exe run_mysql_tests.py
+```
 
-主要 REST 资源包括：
+此入口从本机环境读取数据库凭据，默认生成全新的 `undergraduate_test_<uuid>`，创建前确认不存在，并设置匹配的测试重建授权。测试结束保留该库并打印名称，便于核查与之后清理；不接触正式库。其他后端测试命令、迁移验证和只读数据核查见 [后端说明](backend/README.md)。前端执行 `npm test`、`npm run build`；隔离浏览器检查执行 `npm run test:browser`，需要可用的 Playwright 与 Chrome。
 
-| 路径 | 资源 |
-| --- | --- |
-| `/api/dashboard` | 看板统计、区域与时间分析、需求预测 |
-| `/api/vehicles` | 车辆、车辆状态和位置 |
-| `/api/batteries` | 电池及电池状态 |
-| `/api/stations` | 换电站 |
-| `/api/parking-lots` | 停车点 |
-| `/api/geofences` | 地理围栏与区域检查 |
-| `/api/personnel` | 运维人员 |
-| `/api/work-orders` | 运维工单 |
-| `/api/violations`、`/api/accidents` | 违规和事故记录 |
-| `/api/maintenance` | 维保记录 |
+`npm run test:browser` 使用地图 SDK 替身，AI 测试使用 HTTP 返回替身；它们验证页面生命周期、输入与返回格式及失败处理。`npm run test:amap` 使用真实 Chrome、高德在线 SDK、底图网络及本机后端公开配置，业务 API 使用隔离记录，不写正式库；它检查四个地图页面与失败重试，结果和截图保存到 `verification/amap/`。该检查需要已配置的有效高德 Key、Playwright 与可用网络；真实 DeepSeek 调用仍需单独验证。
 
-多数接口返回统一的 `ApiResponse` 响应。可从 `backend/src/main/java/com/campus/ev/controller/` 查看各资源的具体路由和参数。
+真实前端、API 与 MySQL 的一次性联调入口是 `backend/verify_live.py`。它创建全新独立测试库，启动仅监听本机的临时服务，通过实际登录和表单操作验证业务，再重启 API 检查数据持久化；运行后关闭自己启动的服务并保留测试库。需提供可用的 Playwright 模块和 Chrome（或通过 `BROWSER_EXECUTABLE` 指定浏览器）；`PLAYWRIGHT_MODULE` 可指定已安装模块的路径。此联调仍使用高德 SDK 替身，不调用真实地图或 AI 服务。结果写入 `verification/live-check.json`，临时日志位于 `D:\Data\.temp`。
+
+逐项修复记录、验收结果与答辩演示步骤见 [修复与验证记录](verification/README.md)。
+
+日期使用 `YYYY-MM-DD`，时间点统一解释为北京时间并在 API 响应中带 `+08:00`。旧时间记录不会被批量平移。旧事件缺少可证实上报人时保持未归属，仅管理员可见；其他旧数据冲突通过 `backend/audit_data.py` 只读报告，系统不会自行删除或猜测归属。

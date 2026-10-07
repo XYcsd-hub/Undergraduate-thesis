@@ -1,13 +1,295 @@
-"""Create the application's MySQL schema."""
+"""Frozen schema of the original 0001 release; never import application models."""
 from alembic import op
-import models
+import sqlalchemy as sa
+
 revision = "0001_initial_schema"
 down_revision = None
 branch_labels = None
 depends_on = None
 
+BASELINE_COLUMNS = {
+    'vehicles': ('id', 'vehicleNumber', 'parkingLotId', 'deploymentTime', 'status', 'latitude', 'longitude', 'batteryLevel', 'totalMileage', 'lastMaintenanceDate', 'nextMaintenanceDate', 'lastInspectionDate', 'nextInspectionDate', 'createTime', 'updateTime'),
+    'work_orders': ('id', 'orderNumber', 'type', 'status', 'vehicleId', 'vehicleNumber', 'personnelId', 'personnelName', 'sourceArea', 'targetArea', 'description', 'priority', 'assignedTime', 'acceptedTime', 'executionStartTime', 'executionEndTime', 'completedTime', 'exceptionReason', 'evaluation', 'rating', 'createTime', 'updateTime'),
+    'batteries': ('id', 'batteryNumber', 'batteryModel', 'totalChargeCycles', 'usedChargeCycles', 'healthStatus', 'healthPercentage', 'currentVehicleId', 'currentVehicleNumber', 'stationId', 'stationName', 'lastSwapTime', 'nextEstimatedSwapTime', 'createTime', 'updateTime'),
+    'battery_stations': ('id', 'stationName', 'stationCode', 'latitude', 'longitude', 'address', 'totalSlots', 'availableSlots', 'chargingSlots', 'totalBatteries', 'availableBatteries', 'status', 'createTime', 'updateTime'),
+    'operation_personnel': ('id', 'name', 'phone', 'employeeNumber', 'operationArea', 'status', 'shiftSchedule', 'joinDate', 'createTime', 'updateTime'),
+    'geofences': ('id', 'name', 'type', 'coordinates', 'centerLatitude', 'centerLongitude', 'radius', 'color', 'description', 'vehicleCount', 'violationCount', 'createTime', 'updateTime'),
+    'violations': ('id', 'violationNumber', 'vehicleId', 'vehicleNumber', 'type', 'latitude', 'longitude', 'location', 'violationTime', 'status', 'workOrderId', 'workOrderNumber', 'evidence', 'description', 'handlingResult', 'createTime', 'updateTime'),
+    'accidents': ('id', 'accidentNumber', 'vehicleId', 'vehicleNumber', 'type', 'latitude', 'longitude', 'location', 'accidentTime', 'status', 'description', 'causeAnalysis', 'responsibility', 'liabilityPercentage', 'damageAssessment', 'estimatedCost', 'actualCost', 'insuranceClaimNumber', 'insuranceProcessed', 'workOrderId', 'handlingResult', 'createTime', 'updateTime'),
+    'maintenance_records': ('id', 'vehicleId', 'vehicleNumber', 'type', 'description', 'cost', 'operator', 'workshop', 'maintenanceDate', 'nextMaintenanceDate', 'createTime', 'updateTime'),
+    'parking_lots': ('id', 'name', 'location', 'totalSpaces', 'occupiedSpaces', 'description', 'latitude', 'longitude', 'createTime', 'updateTime'),
+    'status_change_logs': ('id', 'entityType', 'entityId', 'vehicleNumber', 'oldStatus', 'newStatus', 'changeReason', 'operator', 'changeTime', 'createTime'),
+    'accounts': ('id', 'username', 'passwordHash', 'name', 'role', 'createTime'),
+    'auth_sessions': ('id', 'accountId', 'tokenHash', 'createTime', 'revoked'),
+    'app_settings': ('id', 'settingKey', 'settingValue'),
+}
+
 def upgrade():
-    models.Base.metadata.create_all(bind=op.get_bind())
+    op.create_table(
+        'vehicles',
+        sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False, primary_key=True, autoincrement=True),
+        sa.Column('vehicleNumber', sa.String(length=255), nullable=False),
+        sa.Column('parkingLotId', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=True),
+        sa.Column('deploymentTime', sa.DateTime(), nullable=True),
+        sa.Column('status', sa.String(length=255), nullable=True),
+        sa.Column('latitude', sa.Double(), nullable=True),
+        sa.Column('longitude', sa.Double(), nullable=True),
+        sa.Column('batteryLevel', sa.Integer(), nullable=True),
+        sa.Column('totalMileage', sa.Integer(), nullable=True),
+        sa.Column('lastMaintenanceDate', sa.DateTime(), nullable=True),
+        sa.Column('nextMaintenanceDate', sa.DateTime(), nullable=True),
+        sa.Column('lastInspectionDate', sa.DateTime(), nullable=True),
+        sa.Column('nextInspectionDate', sa.DateTime(), nullable=True),
+        sa.Column('createTime', sa.DateTime(), nullable=True),
+        sa.Column('updateTime', sa.DateTime(), nullable=True),
+        sa.UniqueConstraint('vehicleNumber'),
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_as_cs",
+    )
+    op.create_table(
+        'work_orders',
+        sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False, primary_key=True, autoincrement=True),
+        sa.Column('orderNumber', sa.String(length=255), nullable=False),
+        sa.Column('type', sa.String(length=255), nullable=True),
+        sa.Column('status', sa.String(length=255), nullable=True),
+        sa.Column('vehicleId', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=True),
+        sa.Column('vehicleNumber', sa.String(length=255), nullable=True),
+        sa.Column('personnelId', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=True),
+        sa.Column('personnelName', sa.String(length=255), nullable=True),
+        sa.Column('sourceArea', sa.String(length=255), nullable=True),
+        sa.Column('targetArea', sa.String(length=255), nullable=True),
+        sa.Column('description', sa.String(length=255), nullable=True),
+        sa.Column('priority', sa.String(length=255), nullable=True),
+        sa.Column('assignedTime', sa.DateTime(), nullable=True),
+        sa.Column('acceptedTime', sa.DateTime(), nullable=True),
+        sa.Column('executionStartTime', sa.DateTime(), nullable=True),
+        sa.Column('executionEndTime', sa.DateTime(), nullable=True),
+        sa.Column('completedTime', sa.DateTime(), nullable=True),
+        sa.Column('exceptionReason', sa.String(length=255), nullable=True),
+        sa.Column('evaluation', sa.String(length=255), nullable=True),
+        sa.Column('rating', sa.Integer(), nullable=True),
+        sa.Column('createTime', sa.DateTime(), nullable=True),
+        sa.Column('updateTime', sa.DateTime(), nullable=True),
+        sa.UniqueConstraint('orderNumber'),
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_as_cs",
+    )
+    op.create_table(
+        'batteries',
+        sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False, primary_key=True, autoincrement=True),
+        sa.Column('batteryNumber', sa.String(length=255), nullable=False),
+        sa.Column('batteryModel', sa.String(length=255), nullable=True),
+        sa.Column('totalChargeCycles', sa.Integer(), nullable=True),
+        sa.Column('usedChargeCycles', sa.Integer(), nullable=True),
+        sa.Column('healthStatus', sa.String(length=255), nullable=True),
+        sa.Column('healthPercentage', sa.Double(), nullable=True),
+        sa.Column('currentVehicleId', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=True),
+        sa.Column('currentVehicleNumber', sa.String(length=255), nullable=True),
+        sa.Column('stationId', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=True),
+        sa.Column('stationName', sa.String(length=255), nullable=True),
+        sa.Column('lastSwapTime', sa.DateTime(), nullable=True),
+        sa.Column('nextEstimatedSwapTime', sa.DateTime(), nullable=True),
+        sa.Column('createTime', sa.DateTime(), nullable=True),
+        sa.Column('updateTime', sa.DateTime(), nullable=True),
+        sa.UniqueConstraint('batteryNumber'),
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_as_cs",
+    )
+    op.create_table(
+        'battery_stations',
+        sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False, primary_key=True, autoincrement=True),
+        sa.Column('stationName', sa.String(length=255), nullable=False),
+        sa.Column('stationCode', sa.String(length=255), nullable=True),
+        sa.Column('latitude', sa.Double(), nullable=True),
+        sa.Column('longitude', sa.Double(), nullable=True),
+        sa.Column('address', sa.String(length=255), nullable=True),
+        sa.Column('totalSlots', sa.Integer(), nullable=True),
+        sa.Column('availableSlots', sa.Integer(), nullable=True),
+        sa.Column('chargingSlots', sa.Integer(), nullable=True),
+        sa.Column('totalBatteries', sa.Integer(), nullable=True),
+        sa.Column('availableBatteries', sa.Integer(), nullable=True),
+        sa.Column('status', sa.String(length=255), nullable=True),
+        sa.Column('createTime', sa.DateTime(), nullable=True),
+        sa.Column('updateTime', sa.DateTime(), nullable=True),
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_as_cs",
+    )
+    op.create_table(
+        'operation_personnel',
+        sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False, primary_key=True, autoincrement=True),
+        sa.Column('name', sa.String(length=255), nullable=False),
+        sa.Column('phone', sa.String(length=255), nullable=True),
+        sa.Column('employeeNumber', sa.String(length=255), nullable=True),
+        sa.Column('operationArea', sa.String(length=255), nullable=True),
+        sa.Column('status', sa.String(length=255), nullable=True),
+        sa.Column('shiftSchedule', sa.String(length=255), nullable=True),
+        sa.Column('joinDate', sa.Date(), nullable=True),
+        sa.Column('createTime', sa.DateTime(), nullable=True),
+        sa.Column('updateTime', sa.DateTime(), nullable=True),
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_as_cs",
+    )
+    op.create_table(
+        'geofences',
+        sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False, primary_key=True, autoincrement=True),
+        sa.Column('name', sa.String(length=255), nullable=False),
+        sa.Column('type', sa.String(length=255), nullable=True),
+        sa.Column('coordinates', sa.String(length=255), nullable=True),
+        sa.Column('centerLatitude', sa.Double(), nullable=True),
+        sa.Column('centerLongitude', sa.Double(), nullable=True),
+        sa.Column('radius', sa.Double(), nullable=True),
+        sa.Column('color', sa.String(length=255), nullable=True),
+        sa.Column('description', sa.String(length=255), nullable=True),
+        sa.Column('vehicleCount', sa.Integer(), nullable=True),
+        sa.Column('violationCount', sa.Integer(), nullable=True),
+        sa.Column('createTime', sa.DateTime(), nullable=True),
+        sa.Column('updateTime', sa.DateTime(), nullable=True),
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_as_cs",
+    )
+    op.create_table(
+        'violations',
+        sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False, primary_key=True, autoincrement=True),
+        sa.Column('violationNumber', sa.String(length=255), nullable=False),
+        sa.Column('vehicleId', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=True),
+        sa.Column('vehicleNumber', sa.String(length=255), nullable=True),
+        sa.Column('type', sa.String(length=255), nullable=True),
+        sa.Column('latitude', sa.Double(), nullable=True),
+        sa.Column('longitude', sa.Double(), nullable=True),
+        sa.Column('location', sa.String(length=255), nullable=True),
+        sa.Column('violationTime', sa.DateTime(), nullable=True),
+        sa.Column('status', sa.String(length=255), nullable=True),
+        sa.Column('workOrderId', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=True),
+        sa.Column('workOrderNumber', sa.String(length=255), nullable=True),
+        sa.Column('evidence', sa.String(length=255), nullable=True),
+        sa.Column('description', sa.String(length=255), nullable=True),
+        sa.Column('handlingResult', sa.String(length=255), nullable=True),
+        sa.Column('createTime', sa.DateTime(), nullable=True),
+        sa.Column('updateTime', sa.DateTime(), nullable=True),
+        sa.UniqueConstraint('violationNumber'),
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_as_cs",
+    )
+    op.create_table(
+        'accidents',
+        sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False, primary_key=True, autoincrement=True),
+        sa.Column('accidentNumber', sa.String(length=255), nullable=False),
+        sa.Column('vehicleId', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=True),
+        sa.Column('vehicleNumber', sa.String(length=255), nullable=True),
+        sa.Column('type', sa.String(length=255), nullable=True),
+        sa.Column('latitude', sa.Double(), nullable=True),
+        sa.Column('longitude', sa.Double(), nullable=True),
+        sa.Column('location', sa.String(length=255), nullable=True),
+        sa.Column('accidentTime', sa.DateTime(), nullable=True),
+        sa.Column('status', sa.String(length=255), nullable=True),
+        sa.Column('description', sa.String(length=255), nullable=True),
+        sa.Column('causeAnalysis', sa.String(length=255), nullable=True),
+        sa.Column('responsibility', sa.String(length=255), nullable=True),
+        sa.Column('liabilityPercentage', sa.String(length=255), nullable=True),
+        sa.Column('damageAssessment', sa.String(length=255), nullable=True),
+        sa.Column('estimatedCost', sa.Double(), nullable=True),
+        sa.Column('actualCost', sa.Double(), nullable=True),
+        sa.Column('insuranceClaimNumber', sa.String(length=255), nullable=True),
+        sa.Column('insuranceProcessed', sa.Boolean(), nullable=True),
+        sa.Column('workOrderId', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=True),
+        sa.Column('handlingResult', sa.String(length=255), nullable=True),
+        sa.Column('createTime', sa.DateTime(), nullable=True),
+        sa.Column('updateTime', sa.DateTime(), nullable=True),
+        sa.UniqueConstraint('accidentNumber'),
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_as_cs",
+    )
+    op.create_table(
+        'maintenance_records',
+        sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False, primary_key=True, autoincrement=True),
+        sa.Column('vehicleId', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=True),
+        sa.Column('vehicleNumber', sa.String(length=255), nullable=True),
+        sa.Column('type', sa.String(length=255), nullable=True),
+        sa.Column('description', sa.String(length=255), nullable=True),
+        sa.Column('cost', sa.Double(), nullable=True),
+        sa.Column('operator', sa.String(length=255), nullable=True),
+        sa.Column('workshop', sa.String(length=255), nullable=True),
+        sa.Column('maintenanceDate', sa.DateTime(), nullable=True),
+        sa.Column('nextMaintenanceDate', sa.DateTime(), nullable=True),
+        sa.Column('createTime', sa.DateTime(), nullable=True),
+        sa.Column('updateTime', sa.DateTime(), nullable=True),
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_as_cs",
+    )
+    op.create_table(
+        'parking_lots',
+        sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False, primary_key=True, autoincrement=True),
+        sa.Column('name', sa.String(length=255), nullable=False),
+        sa.Column('location', sa.String(length=255), nullable=True),
+        sa.Column('totalSpaces', sa.Integer(), nullable=True),
+        sa.Column('occupiedSpaces', sa.Integer(), nullable=True),
+        sa.Column('description', sa.String(length=255), nullable=True),
+        sa.Column('latitude', sa.Double(), nullable=True),
+        sa.Column('longitude', sa.Double(), nullable=True),
+        sa.Column('createTime', sa.DateTime(), nullable=True),
+        sa.Column('updateTime', sa.DateTime(), nullable=True),
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_as_cs",
+    )
+    op.create_table(
+        'status_change_logs',
+        sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False, primary_key=True, autoincrement=True),
+        sa.Column('entityType', sa.String(length=255), nullable=False),
+        sa.Column('entityId', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False),
+        sa.Column('vehicleNumber', sa.String(length=255), nullable=True),
+        sa.Column('oldStatus', sa.String(length=255), nullable=True),
+        sa.Column('newStatus', sa.String(length=255), nullable=True),
+        sa.Column('changeReason', sa.String(length=255), nullable=True),
+        sa.Column('operator', sa.String(length=255), nullable=True),
+        sa.Column('changeTime', sa.DateTime(), nullable=True),
+        sa.Column('createTime', sa.DateTime(), nullable=True),
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_as_cs",
+    )
+    op.create_table(
+        'accounts',
+        sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False, primary_key=True, autoincrement=True),
+        sa.Column('username', sa.String(length=255), nullable=False),
+        sa.Column('passwordHash', sa.String(length=255), nullable=False),
+        sa.Column('name', sa.String(length=255), nullable=False),
+        sa.Column('role', sa.String(length=255), nullable=False),
+        sa.Column('createTime', sa.DateTime(), nullable=True),
+        sa.UniqueConstraint('username'),
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_as_cs",
+    )
+    op.create_table(
+        'auth_sessions',
+        sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False, primary_key=True, autoincrement=True),
+        sa.Column('accountId', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=True),
+        sa.Column('tokenHash', sa.String(length=255), nullable=True),
+        sa.Column('createTime', sa.DateTime(), nullable=True),
+        sa.Column('revoked', sa.Boolean(), nullable=True),
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_as_cs",
+    )
+    op.create_table(
+        'app_settings',
+        sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False, primary_key=True, autoincrement=True),
+        sa.Column('settingKey', sa.String(length=255), nullable=True),
+        sa.Column('settingValue', sa.String(length=255), nullable=True),
+        sa.UniqueConstraint('settingKey'),
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_as_cs",
+    )
 
 def downgrade():
-    models.Base.metadata.drop_all(bind=op.get_bind())
+    op.drop_table('app_settings')
+    op.drop_table('auth_sessions')
+    op.drop_table('accounts')
+    op.drop_table('status_change_logs')
+    op.drop_table('parking_lots')
+    op.drop_table('maintenance_records')
+    op.drop_table('accidents')
+    op.drop_table('violations')
+    op.drop_table('geofences')
+    op.drop_table('operation_personnel')
+    op.drop_table('battery_stations')
+    op.drop_table('batteries')
+    op.drop_table('work_orders')
+    op.drop_table('vehicles')

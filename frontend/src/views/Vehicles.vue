@@ -1,9 +1,9 @@
 <template>
   <div class="vehicles">
     <div class="page-header">
-      <h2>车辆管理</h2>
+      <h2>{{ isAdmin ? '车辆管理' : '车辆查询' }}</h2>
       <div class="action-buttons">
-        <el-button type="primary" @click="showAddDialog">
+        <el-button v-if="isAdmin" type="primary" @click="showAddDialog">
           <el-icon><Plus /></el-icon> 添加车辆
         </el-button>
         <el-button @click="refreshData">
@@ -48,10 +48,10 @@
         </el-table-column>
         <el-table-column label="操作" fixed="right" width="280">
           <template #default="{ row }">
-            <el-button size="small" type="primary" @click="showEditDialog(row)">编辑</el-button>
-            <el-button size="small" type="warning" @click="showStatusDialog(row)">改状态</el-button>
+            <el-button v-if="isAdmin" size="small" type="primary" @click="showEditDialog(row)">编辑</el-button>
+            <el-button v-if="isAdmin" size="small" type="warning" @click="showStatusDialog(row)">改状态</el-button>
             <el-button size="small" @click="showHistoryDialog(row)">历史</el-button>
-            <el-button size="small" type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button v-if="isAdmin" size="small" type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -60,7 +60,7 @@
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="600px" class="form-dialog">
       <el-form :model="vehicleForm" label-width="100px">
         <el-form-item label="车辆编号">
-          <el-input v-model="vehicleForm.vehicleNumber" :disabled="isEdit" />
+          <el-input v-model="vehicleForm.vehicleNumber" maxlength="64" />
         </el-form-item>
         <el-form-item label="停车点">
           <el-select v-model="vehicleForm.parkingLotId" placeholder="请选择停车点" style="width: 100%">
@@ -73,7 +73,16 @@
           </el-select>
         </el-form-item>
         <el-form-item label="投放时间">
-          <el-date-picker v-model="vehicleForm.deploymentTime" type="datetime" />
+          <el-date-picker v-model="vehicleForm.deploymentTime" type="datetime" value-format="YYYY-MM-DDTHH:mm:ssZ" />
+        </el-form-item>
+        <el-form-item label="电量 (%)">
+          <el-input-number v-model="vehicleForm.batteryLevel" :min="0" :max="100" />
+        </el-form-item>
+        <el-form-item label="纬度">
+          <el-input-number v-model="vehicleForm.latitude" :min="-90" :max="90" :precision="6" :controls="false" placeholder="暂无定位可留空" />
+        </el-form-item>
+        <el-form-item label="经度">
+          <el-input-number v-model="vehicleForm.longitude" :min="-180" :max="180" :precision="6" :controls="false" placeholder="暂无定位可留空" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -131,6 +140,10 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '@/api'
+import { currentUser } from '@/store/session'
+import { getErrorMessage, resetForm, toShanghaiDateTime, vehiclePayload } from '@/utils/forms'
+
+const isAdmin = computed(() => currentUser.value?.role === 'admin')
 
 const vehicles = ref([])
 const parkingLots = ref([])
@@ -144,11 +157,8 @@ const isEdit = ref(false)
 const saving = ref(false)
 const dialogTitle = ref('添加车辆')
 
-const vehicleForm = reactive({
-  vehicleNumber: '',
-  deploymentTime: null,
-  parkingLotId: null
-})
+const newVehicleForm = () => ({ id: null, vehicleNumber: '', deploymentTime: null, parkingLotId: null, batteryLevel: 100, latitude: null, longitude: null })
+const vehicleForm = reactive(newVehicleForm())
 
 const statusForm = reactive({
   id: null,
@@ -197,12 +207,12 @@ const getStatusText = (status) => {
 
 const formatDate = (date) => {
   if (!date) return '-'
-  return new Date(date).toLocaleDateString('zh-CN')
+  return new Date(date).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })
 }
 
 const formatDateTime = (date) => {
   if (!date) return '-'
-  return new Date(date).toLocaleString('zh-CN')
+  return new Date(date).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
 }
 
 const refreshData = async () => {
@@ -219,50 +229,49 @@ const refreshData = async () => {
       parkingLots.value = resParking.data || []
     }
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '车辆数据加载失败')
+    ElMessage.error(getErrorMessage(error, '车辆数据加载失败'))
   }
 }
 
 const showAddDialog = () => {
+  if (!isAdmin.value) return
   isEdit.value = false
   dialogTitle.value = '添加车辆'
-  Object.assign(vehicleForm, {
-    id: null,
-    vehicleNumber: '',
-    deploymentTime: null,
-    parkingLotId: null
-  })
+  resetForm(vehicleForm, newVehicleForm())
   dialogVisible.value = true
 }
 
 const showEditDialog = (row) => {
+  if (!isAdmin.value) return
   isEdit.value = true
   dialogTitle.value = '编辑车辆'
-  Object.assign(vehicleForm, { ...row })
+  resetForm(vehicleForm, newVehicleForm(), { ...row, deploymentTime: toShanghaiDateTime(row.deploymentTime) })
   dialogVisible.value = true
 }
 
 const handleSave = async () => {
-  if (saving.value) return
+  if (!isAdmin.value || saving.value) return
   saving.value = true
   try {
+    const payload = vehiclePayload(vehicleForm)
     if (isEdit.value) {
-      await api.vehicles.update(vehicleForm.id, vehicleForm)
+      await api.vehicles.update(vehicleForm.id, payload)
       ElMessage.success('更新成功')
     } else {
-      await api.vehicles.create(vehicleForm)
+      await api.vehicles.create(payload)
       ElMessage.success('添加成功')
     }
     dialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+    ElMessage.error(getErrorMessage(error, '操作失败'))
   } finally {
     saving.value = false
   }
 }
 
 const showStatusDialog = (row) => {
+  if (!isAdmin.value) return
   Object.assign(statusForm, {
     id: row.id,
     vehicleNumber: row.vehicleNumber,
@@ -274,15 +283,16 @@ const showStatusDialog = (row) => {
 }
 
 const handleStatusChange = async () => {
-  if (saving.value) return
+  if (!isAdmin.value || saving.value) return
   saving.value = true
   try {
-    await api.vehicles.updateStatus(statusForm.id, statusForm.newStatus, statusForm.reason, 'admin')
+    if (!statusForm.newStatus) throw new Error('请选择新状态')
+    await api.vehicles.updateStatus(statusForm.id, statusForm.newStatus, statusForm.reason)
     ElMessage.success('状态更新成功')
     statusDialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '状态更新失败')
+    ElMessage.error(getErrorMessage(error, '状态更新失败'))
   } finally {
     saving.value = false
   }
@@ -296,11 +306,12 @@ const showHistoryDialog = async (row) => {
     }
     historyDialogVisible.value = true
   } catch (error) {
-    ElMessage.error('获取历史记录失败')
+    ElMessage.error(getErrorMessage(error, '获取历史记录失败'))
   }
 }
 
 const handleDelete = async (row) => {
+  if (!isAdmin.value) return
   try {
     await ElMessageBox.confirm(`确定删除车辆 ${row.vehicleNumber}?`, '提示', {
       type: 'warning'
@@ -309,8 +320,8 @@ const handleDelete = async (row) => {
     ElMessage.success('删除成功')
     refreshData()
   } catch (error) {
-    if (error !== 'cancel') {
-      ElMessage.error('删除失败')
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(getErrorMessage(error, '删除失败'))
     }
   }
 }

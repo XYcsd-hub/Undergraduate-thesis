@@ -1,6 +1,7 @@
 <template>
   <div id="app" class="app-container">
-    <el-container v-if="isAdmin" class="admin-layout">
+    <router-view v-if="route.path === '/login'" />
+    <el-container v-else-if="isAdmin" class="admin-layout">
       <el-header height="60px" class="top-header">
         <div class="logo">
           <h3>学校共享电动车管理系统</h3>
@@ -9,7 +10,7 @@
           :default-active="currentRoute"
           class="top-menu"
           mode="horizontal"
-          :ellipsis="false"
+          :ellipsis="true"
           background-color="#304156"
           text-color="#bfcbd9"
           active-text-color="#409EFF"
@@ -25,6 +26,14 @@
           <el-menu-item index="/tracking">
             <el-icon><Location /></el-icon>
             <span>实时定位</span>
+          </el-menu-item>
+          <el-menu-item index="/parking">
+            <el-icon><CircleCheck /></el-icon>
+            <span>停放管理</span>
+          </el-menu-item>
+          <el-menu-item index="/stations">
+            <el-icon><OfficeBuilding /></el-icon>
+            <span>换电站</span>
           </el-menu-item>
           <el-menu-item index="/workorders">
             <el-icon><Document /></el-icon>
@@ -99,11 +108,7 @@
           </el-menu-item>
           <el-menu-item index="/parking">
             <el-icon><CircleCheck /></el-icon>
-            <span>停放管理</span>
-          </el-menu-item>
-          <el-menu-item index="/workorders">
-            <el-icon><Document /></el-icon>
-            <span>工单管理</span>
+            <span>停车点查询</span>
           </el-menu-item>
           <el-menu-item index="/user-incidents">
             <el-icon><Warning /></el-icon>
@@ -137,7 +142,7 @@
             <h2>{{ pageTitle }}</h2>
           </div>
           <div class="header-tools">
-            <el-button icon="Refresh" circle @click="refreshPage" title="刷新页面" />
+            <el-button :icon="Refresh" circle @click="refreshPage" title="刷新页面" />
           </div>
         </el-header>
         <el-main class="user-main">
@@ -161,18 +166,18 @@
       </el-form>
       <template #footer>
         <el-button @click="passwordDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleChangePassword">确定</el-button>
+        <el-button type="primary" :loading="changingPassword" :disabled="changingPassword" @click="handleChangePassword">确定</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '@/api'
-import { clearSession, currentUser } from '@/store/session'
+import { clearSession, currentUser, validateSession } from '@/store/session'
 import {
   DataAnalysis,
   Van,
@@ -183,7 +188,8 @@ import {
   Warning,
   Tools,
   UserFilled,
-  SwitchButton,
+  OfficeBuilding,
+  Refresh,
   ArrowDown
 } from '@element-plus/icons-vue'
 
@@ -193,6 +199,7 @@ const router = useRouter()
 const user = currentUser
 const passwordDialogVisible = ref(false)
 const passwordFormRef = ref(null)
+const changingPassword = ref(false)
 const passwordForm = ref({
   oldPassword: '',
   newPassword: '',
@@ -227,7 +234,7 @@ const pageTitle = computed(() => {
     '/': isAdmin.value ? '数据大屏' : '数据概览',
     '/vehicles': isAdmin.value ? '车辆管理' : '车辆查询',
     '/tracking': '实时定位',
-    '/parking': '停放管理',
+    '/parking': isAdmin.value ? '停放管理' : '停车点查询',
     '/workorders': isAdmin.value ? '运维工单' : '工单管理',
     '/user-incidents': '安全管理',
     '/personnel': '运维人员',
@@ -264,21 +271,34 @@ const handleCommand = async (command) => {
 }
 
 const handleChangePassword = async () => {
-  if (!passwordFormRef.value) return
+  if (!passwordFormRef.value || changingPassword.value) return
   
   try {
     await passwordFormRef.value.validate()
+    changingPassword.value = true
     await api.auth.changePassword({ oldPassword: passwordForm.value.oldPassword, newPassword: passwordForm.value.newPassword })
-    ElMessage.success('密码修改成功，请重新登录')
+    ElMessage.success('密码修改成功')
     passwordDialogVisible.value = false
-    clearSession()
-    await router.push('/login')
   } catch (error) {
     if (error !== false) ElMessage.error(error.response?.data?.message || error.message || '密码修改失败')
   } finally {
+    changingPassword.value = false
     passwordForm.value = { oldPassword: '', newPassword: '', confirmPassword: '' }
   }
 }
+
+const revalidateOnFocus = async () => {
+  if (route.path === '/login') return
+  try {
+    await validateSession(api.auth.me)
+    const role = currentUser.value?.role
+    if (role && route.meta.role && role !== route.meta.role) await router.replace(role === 'admin' ? '/' : '/user-dashboard')
+  } catch (error) {
+    if (error.response?.status === 401) await router.replace('/login')
+  }
+}
+onMounted(() => window.addEventListener('focus', revalidateOnFocus))
+onUnmounted(() => window.removeEventListener('focus', revalidateOnFocus))
 </script>
 
 <style>

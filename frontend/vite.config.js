@@ -2,6 +2,12 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import path from 'path'
 
+const apiTarget = process.env.VITE_API_PROXY_TARGET || 'http://localhost:8080'
+const proxy = Object.fromEntries(['/api', '/map', '/_AMapService'].map(prefix => [prefix, {
+  target: apiTarget,
+  changeOrigin: true
+}]))
+
 export default defineConfig({
   plugins: [vue()],
   resolve: {
@@ -11,11 +17,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: {
-      '/api': {
-        target: 'http://localhost:8080',
-        changeOrigin: true
-      }
-    }
-  }
+    proxy
+  },
+  preview: { proxy }
 })

@@ -85,7 +85,7 @@
           <el-input v-model="personnelForm.shiftSchedule" placeholder="如: 周一至周五 9:00-18:00" />
         </el-form-item>
         <el-form-item label="入职日期">
-          <el-date-picker v-model="personnelForm.joinDate" type="date" />
+          <el-date-picker v-model="personnelForm.joinDate" type="date" value-format="YYYY-MM-DD" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -123,6 +123,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '@/api'
+import { getErrorMessage, personnelPayload, resetForm, toDateOnly } from '@/utils/forms'
 
 const personnel = ref([])
 const accounts = ref([])
@@ -134,13 +135,15 @@ const dialogTitle = ref('添加人员')
 const isEdit = ref(false)
 const saving = ref(false)
 
-const personnelForm = reactive({
+const newPersonnelForm = () => ({
+  id: null,
   name: '',
   employeeNumber: '',
   phone: '',
   shiftSchedule: '',
   joinDate: null
 })
+const personnelForm = reactive(newPersonnelForm())
 
 const statusForm = reactive({
   id: null,
@@ -189,7 +192,7 @@ const getStatusText = (status) => {
 
 const formatDate = (date) => {
   if (!date) return '-'
-  return new Date(date).toLocaleDateString('zh-CN')
+  return new Date(date).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })
 }
 
 const loadAccounts = async () => {
@@ -200,21 +203,15 @@ const loadAccounts = async () => {
 const showAddDialog = () => {
   isEdit.value = false
   dialogTitle.value = '添加人员'
-  loadAccounts().catch(() => ElMessage.error('账号加载失败'))
-  Object.assign(personnelForm, {
-    name: '',
-    employeeNumber: '',
-    phone: '',
-    shiftSchedule: '',
-    joinDate: null
-  })
+  loadAccounts().catch(error => ElMessage.error(getErrorMessage(error, '账号加载失败')))
+  resetForm(personnelForm, newPersonnelForm())
   dialogVisible.value = true
 }
 
 const showEditDialog = (row) => {
   isEdit.value = true
   dialogTitle.value = '编辑人员'
-  Object.assign(personnelForm, { ...row })
+  resetForm(personnelForm, newPersonnelForm(), { ...row, joinDate: toDateOnly(row.joinDate) })
   dialogVisible.value = true
 }
 
@@ -222,17 +219,18 @@ const handleSave = async () => {
   if (saving.value) return
   saving.value = true
   try {
+    const payload = personnelPayload(personnelForm, !isEdit.value)
     if (isEdit.value) {
-      await api.personnel.update(personnelForm.id, personnelForm)
+      await api.personnel.update(personnelForm.id, payload)
       ElMessage.success('更新成功')
     } else {
-      await api.personnel.create(personnelForm)
+      await api.personnel.create(payload)
       ElMessage.success('添加成功')
     }
     dialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+    ElMessage.error(getErrorMessage(error, '操作失败'))
   } finally {
     saving.value = false
   }
@@ -252,12 +250,13 @@ const handleStatusChange = async () => {
   if (saving.value) return
   saving.value = true
   try {
+    if (!statusForm.newStatus) throw new Error('请选择新状态')
     await api.personnel.updateStatus(statusForm.id, statusForm.newStatus)
     ElMessage.success('状态更新成功')
     statusDialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '状态更新失败')
+    ElMessage.error(getErrorMessage(error, '状态更新失败'))
   } finally {
     saving.value = false
   }
@@ -270,7 +269,7 @@ const handleDelete = async (row) => {
     ElMessage.success('删除成功')
     refreshData()
   } catch (error) {
-    if (error !== 'cancel') ElMessage.error('删除失败')
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(getErrorMessage(error, '删除失败'))
   }
 }
 
@@ -281,12 +280,12 @@ const refreshData = async () => {
       personnel.value = res.data || []
     }
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '人员数据加载失败')
+    ElMessage.error(getErrorMessage(error, '人员数据加载失败'))
   }
 }
 
 onMounted(() => {
-  loadAccounts().catch(() => ElMessage.error('账号加载失败'))
+  loadAccounts().catch(error => ElMessage.error(getErrorMessage(error, '账号加载失败')))
   refreshData()
 })
 </script>

@@ -47,6 +47,7 @@
         <el-option label="碰撞" value="COLLISION" />
         <el-option label="侧翻" value="TURN_OVER" />
         <el-option label="自燃" value="FIRE" />
+                <el-option label="电池爆炸" value="BATTERY_EXPLOSION" />
         <el-option label="其他" value="OTHER" />
       </el-select>
     </div>
@@ -96,12 +97,13 @@
                 <el-option label="碰撞" value="COLLISION" />
                 <el-option label="侧翻" value="TURN_OVER" />
                 <el-option label="自燃" value="FIRE" />
+                <el-option label="电池爆炸" value="BATTERY_EXPLOSION" />
                 <el-option label="其他" value="OTHER" />
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="状态">
+            <el-form-item v-if="isEdit" label="状态">
               <el-select v-model="accidentForm.status">
                 <el-option label="已上报" value="REPORTED" />
                 <el-option label="调查中" value="INVESTIGATING" />
@@ -114,7 +116,12 @@
           </el-col>
         </el-row>
         <el-form-item label="车辆编号">
-          <el-input v-model="accidentForm.vehicleNumber" />
+          <el-select v-model="accidentForm.vehicleId" placeholder="请选择车辆" filterable style="width: 100%">
+            <el-option v-for="vehicle in vehicles" :key="vehicle.id" :label="vehicle.vehicleNumber" :value="vehicle.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="事故时间">
+          <el-date-picker v-model="accidentForm.accidentTime" type="datetime" value-format="YYYY-MM-DDTHH:mm:ssZ" />
         </el-form-item>
         <el-form-item label="位置">
           <el-input v-model="accidentForm.location" />
@@ -122,10 +129,13 @@
         <el-form-item label="事故描述">
           <el-input v-model="accidentForm.description" type="textarea" />
         </el-form-item>
-        <el-form-item label="原因分析">
+        <el-form-item v-if="isEdit" label="原因分析">
           <el-input v-model="accidentForm.causeAnalysis" type="textarea" />
         </el-form-item>
-        <el-row :gutter="20">
+        <el-form-item v-if="isEdit" label="处理结果">
+          <el-input v-model="accidentForm.handlingResult" type="textarea" />
+        </el-form-item>
+        <el-row v-if="isEdit" :gutter="20">
           <el-col :span="12">
             <el-form-item label="责任认定">
               <el-input v-model="accidentForm.responsibility" />
@@ -206,10 +216,12 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '@/api'
+import { accidentPayload, getErrorMessage, resetForm, resolveVehicleId, toShanghaiDateTime } from '@/utils/forms'
 
 const accidents = ref([])
+const vehicles = ref([])
 const searchText = ref('')
 const filterStatus = ref('')
 const filterType = ref('')
@@ -220,16 +232,20 @@ const dialogTitle = ref('记录事故')
 const isEdit = ref(false)
 const selectedAccident = ref(null)
 
-const accidentForm = reactive({
+const newAccidentForm = () => ({
+  id: null,
   type: 'COLLISION',
   status: 'REPORTED',
-  vehicleNumber: '',
+  vehicleId: null,
+  accidentTime: toShanghaiDateTime(new Date()),
   location: '',
   description: '',
   causeAnalysis: '',
   responsibility: '',
-  estimatedCost: 0
+  estimatedCost: 0,
+  handlingResult: ''
 })
+const accidentForm = reactive(newAccidentForm())
 
 const filteredAccidents = computed(() => {
   return accidents.value.filter(a => {
@@ -249,6 +265,7 @@ const getTypeText = (type) => {
     COLLISION: '碰撞',
     TURN_OVER: '侧翻',
     FIRE: '自燃',
+    BATTERY_EXPLOSION: '电池爆炸',
     OTHER: '其他'
   }
   return texts[type] || type
@@ -280,29 +297,23 @@ const getStatusText = (status) => {
 
 const formatDateTime = (date) => {
   if (!date) return '-'
-  return new Date(date).toLocaleString('zh-CN')
+  return new Date(date).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
 }
 
 const showAddDialog = () => {
   isEdit.value = false
   dialogTitle.value = '记录事故'
-  Object.assign(accidentForm, {
-    type: 'COLLISION',
-    status: 'REPORTED',
-    vehicleNumber: '',
-    location: '',
-    description: '',
-    causeAnalysis: '',
-    responsibility: '',
-    estimatedCost: 0
-  })
+  resetForm(accidentForm, newAccidentForm())
   dialogVisible.value = true
 }
 
 const showEditDialog = (row) => {
   isEdit.value = true
   dialogTitle.value = '编辑事故'
-  Object.assign(accidentForm, { ...row })
+  resetForm(accidentForm, newAccidentForm(), {
+    ...row, vehicleId: resolveVehicleId(row, vehicles.value), accidentTime: toShanghaiDateTime(row.accidentTime),
+    estimatedCost: row.estimatedCost ?? 0
+  })
   dialogVisible.value = true
 }
 
@@ -310,17 +321,18 @@ const handleSave = async () => {
   if (saving.value) return
   saving.value = true
   try {
+    const payload = accidentPayload(accidentForm, vehicles.value, isEdit.value)
     if (isEdit.value) {
-      await api.accidents.update(accidentForm.id, accidentForm)
+      await api.accidents.update(accidentForm.id, payload)
       ElMessage.success('更新成功')
     } else {
-      await api.accidents.create(accidentForm)
+      await api.accidents.create(payload)
       ElMessage.success('记录成功')
     }
     dialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error('操作失败')
+    ElMessage.error(getErrorMessage(error, '操作失败'))
   } finally {
     saving.value = false
   }
@@ -333,11 +345,11 @@ const showDetailDialog = (row) => {
 
 const handleInsurance = async (row) => {
   try {
-    await api.accidents.update(row.id, { ...row, insuranceProcessed: true })
+    await api.accidents.update(row.id, { insuranceProcessed: true })
     ElMessage.success('保险理赔已记录')
     refreshData()
   } catch (error) {
-    ElMessage.error('操作失败')
+    ElMessage.error(getErrorMessage(error, '操作失败'))
   }
 }
 
@@ -352,20 +364,21 @@ const handleDelete = async (row) => {
     ElMessage.success('删除成功')
     refreshData()
   } catch (error) {
-    if (error !== 'cancel') {
-      ElMessage.error('删除失败')
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(getErrorMessage(error, '删除失败'))
     }
   }
 }
 
 const refreshData = async () => {
   try {
-    const res = await api.accidents.getAll()
+    const [res, vehiclesRes] = await Promise.all([api.accidents.getAll(), api.vehicles.getAll()])
+    vehicles.value = vehiclesRes.data || []
     if (res.success) {
       accidents.value = res.data || []
     }
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '事故记录加载失败')
+    ElMessage.error(getErrorMessage(error, '事故记录加载失败'))
   }
 }
 

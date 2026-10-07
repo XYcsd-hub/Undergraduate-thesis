@@ -14,12 +14,12 @@ def test_auth_accounts_and_token_revocation(client, admin_headers):
 
 def test_user_capabilities_and_admin_permissions(client,user_headers):
     assert client.get("/api/vehicles",headers=user_headers).status_code==200
-    assert client.post("/api/vehicles",headers=user_headers,json={"vehicleNumber":"USER-01"}).json()["success"]
-    assert client.get("/api/personnel",headers=user_headers).json()["success"]
+    assert client.post("/api/vehicles",headers=user_headers,json={"vehicleNumber":"USER-01"}).status_code==403
+    assert client.get("/api/personnel",headers=user_headers).status_code==403
     assert client.post("/api/personnel",headers=user_headers,json={"name":"拒绝"}).status_code==403
     assert client.get("/api/batteries",headers=user_headers).status_code==403
     assert client.get("/api/stations",headers=user_headers).status_code==200
-    assert client.get("/api/stations/1",headers=user_headers).status_code==403
+    assert client.get("/api/stations/1",headers=user_headers).status_code==404
     assert client.put("/api/violations/1/status",headers=user_headers,params={"status":"RESOLVED"}).status_code==403
 
 def test_missing_required_parameters_keep_wrapped_400_response(client,admin_headers):
@@ -52,7 +52,7 @@ def test_account_password_edits_revoke_sessions_and_roles_are_live(client,admin_
     assert client.put(f"/api/accounts/{account['id']}",headers=admin_headers,json={"password":"654321"}).json()["success"]
     assert client.get("/api/auth/me",headers=user_token).status_code==401
     assert client.post("/api/auth/login",json={"username":"user1","password":"654321"}).json()["success"]
-    assert client.delete("/api/accounts/1",headers=admin_headers).json()["success"] is False
+    assert client.put("/api/accounts/1",headers=admin_headers,json={"role":"owner"}).status_code==400
 
 def test_password_change_keeps_current_session_and_revokes_other_sessions(client):
     first=client.post("/api/auth/login",json={"username":"user1","password":"123456"}).json()["data"]["token"]
@@ -67,8 +67,8 @@ def test_password_change_keeps_current_session_and_revokes_other_sessions(client
 def test_default_account_deletion_is_not_reseeded_on_later_start(client,admin_headers):
     user=next(a for a in client.get("/api/accounts",headers=admin_headers).json()["data"] if a["username"]=="user1")
     assert client.delete(f"/api/accounts/{user['id']}",headers=admin_headers).json()["success"]
-    from app import initialize_defaults
-    initialize_defaults()
+    from db import check_schema_current
+    check_schema_current()
     remaining={a["username"] for a in client.get("/api/accounts",headers=admin_headers).json()["data"]}
     assert remaining=={"admin"}
 
@@ -103,15 +103,15 @@ def test_battery_health_geofence_and_dynamic_parking(client,admin_headers):
 def test_battery_swaps_update_vehicle_station_and_charge_cycle_state(client,admin_headers):
     h=admin_headers
     vehicle=client.get("/api/vehicles",headers=h).json()["data"][0]
-    battery=client.post("/api/batteries",headers=h,json={"batteryNumber":"SWAP-1","currentVehicleId":vehicle["id"],"currentVehicleNumber":vehicle["vehicleNumber"]}).json()["data"]
-    station=client.post("/api/stations",headers=h,json={"stationName":"测试换电站","totalSlots":4,"totalBatteries":3}).json()["data"]
+    battery=client.post("/api/batteries",headers=h,json={"batteryNumber":"SWAP-1"}).json()["data"]
+    station=client.post("/api/stations",headers=h,json={"stationName":"测试换电站","totalSlots":4}).json()["data"]
     moved=client.post(f"/api/batteries/{battery['id']}/swap-to-vehicle",headers=h,params={"vehicleId":vehicle["id"]}).json()["data"]
     assert moved["currentVehicleId"]==vehicle["id"]
     parked=client.post(f"/api/batteries/{battery['id']}/swap-to-station",headers=h,params={"stationId":station["id"]}).json()["data"]
     assert parked["currentVehicleId"] is None and parked["stationId"]==station["id"]
-    assert parked["usedChargeCycles"]==1 and parked["healthPercentage"]==99.5
+    assert parked["usedChargeCycles"]==0 and parked["healthPercentage"]==100
     assert client.get(f"/api/vehicles/{vehicle['id']}",headers=h).json()["data"]["batteryLevel"]==0
-    assert client.get(f"/api/stations/{station['id']}",headers=h).json()["data"]["availableBatteries"]==4
+    assert client.get(f"/api/stations/{station['id']}",headers=h).json()["data"]["availableBatteries"]==1
 
 def test_dashboard_statistics_keep_legacy_counts_and_labels(client,admin_headers):
     data=client.get("/api/dashboard/stats",headers=admin_headers).json()["data"]

@@ -3,7 +3,7 @@
     <div class="page-header">
       <h2>停放管理</h2>
       <div class="action-buttons">
-        <el-button :type="addMode ? 'success' : 'primary'" @click="toggleAddMode">
+        <el-button v-if="isAdmin" :type="addMode ? 'success' : 'primary'" :disabled="mapState.phase !== 'ready'" @click="toggleAddMode">
           <el-icon><Plus /></el-icon> {{ addMode ? '退出添加' : '点击地图添加' }}
         </el-button>
         <el-button @click="refreshData">
@@ -62,7 +62,7 @@
             />
           </template>
         </el-table-column>
-        <el-table-column label="操作" fixed="right" width="180">
+        <el-table-column v-if="isAdmin" label="操作" fixed="right" width="180">
           <template #default="{ row }">
             <el-button size="small" type="primary" @click="showEditDialog(row)">编辑</el-button>
             <el-button size="small" type="danger" @click="handleDelete(row)">删除</el-button>
@@ -77,8 +77,9 @@
           <div class="card-header">
             <h3>学校地图 - 停车点分布</h3>
           </div>
+          <MapStatus :state="mapState" data-map-panel="parking" @retry="startMap" />
           <div class="map-container">
-            <div id="parking-map" class="parking-map"></div>
+            <div id="parking-map" ref="mapRef" class="parking-map"></div>
           </div>
         </div>
       </el-col>
@@ -92,7 +93,7 @@
       </el-col>
     </el-row>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="600px" class="form-dialog" :modal="false" append-to-body>
+    <el-dialog v-if="isAdmin" v-model="dialogVisible" :title="dialogTitle" width="600px" class="form-dialog" :modal="false" append-to-body>
       <el-form :model="parkingForm" label-width="100px">
         <el-form-item label="名称">
           <el-input v-model="parkingForm.name" placeholder="如：教学楼A栋停车点" />
@@ -116,12 +117,22 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import * as echarts from 'echarts'
 import api from '@/api'
+import { currentUser } from '@/store/session'
+import { CAMPUS_CENTER, CAMPUS_PATH, createLifetime, createMarker, getPosition, loadAMap, markerContent, removeMarkers, subscribeAMapErrors, watchMapInitialization } from '@/utils/map'
+import MapStatus from '@/components/MapStatus.vue'
+import { createMapController, safelyDestroyMap, safelyRemoveMarkers } from '@/components/mapController'
+import { parkingPayload, resetForm } from '@/utils/forms'
 
 const parkingLots = ref([])
+const isAdmin = computed(() => currentUser.value?.role === 'admin')
+const mapState = ref({ phase: 'loading', kind: 'loading', message: '' })
+const lifetime = createLifetime()
+const mapController = createMapController({ state: mapState, lifetime, makeLifetime: createLifetime, load: loadAMap,
+  subscribe: subscribeAMapErrors, watch: watchMapInitialization, cleanup: () => resetMap() })
+let refreshing = false
 const dialogVisible = ref(false)
 const dialogTitle = ref('添加停车点')
 const isEdit = ref(false)
@@ -129,20 +140,14 @@ const saving = ref(false)
 const addMode = ref(false)
 const addMarkerPos = ref(null)
 const statisticsChartRef = ref(null)
+const mapRef = ref(null)
 let statisticsChart = null
 let map = null
 let campusBoundary = null
 let parkingMarkers = []
 let buildingMarkers = []
 
-const CAMPUS_CENTER = { lat: 30.2156, lng: 103.8714 }
-
-const campusPath = [
-  [103.8670, 30.2200],
-  [103.8760, 30.2190],
-  [103.8750, 30.2110],
-  [103.8665, 30.2120]
-]
+const campusPath = CAMPUS_PATH
 
 const campusBuildings = [
   { name: '学生公寓1号楼', lat: 30.2195, lng: 103.8680 },
@@ -163,16 +168,17 @@ const campusBuildings = [
   { name: '校医院', lat: 30.2180, lng: 103.8750 }
 ]
 
-const parkingForm = reactive({
+const parkingDefaults = {
   id: null,
   name: '',
   location: '',
-  latitude: 30.2156,
-  longitude: 103.8714,
+  latitude: null,
+  longitude: null,
   totalSpaces: 20,
   occupiedSpaces: 0,
   description: ''
-})
+}
+const parkingForm = reactive({ ...parkingDefaults })
 
 const totalVehicles = computed(() => {
   return parkingLots.value.reduce((sum, p) => sum + (p.occupiedSpaces || 0), 0)
@@ -213,6 +219,7 @@ const getNearestBuilding = (lat, lng) => {
 }
 
 const toggleAddMode = () => {
+  if (!isAdmin.value) return
   addMode.value = !addMode.value
   if (addMode.value) {
     ElMessage.info('点击地图上的位置来添加停车点')
@@ -220,13 +227,15 @@ const toggleAddMode = () => {
 }
 
 const showEditDialog = (row) => {
+  if (!isAdmin.value) return
   isEdit.value = true
   dialogTitle.value = '编辑停车点'
-  Object.assign(parkingForm, { ...row })
+  resetForm(parkingForm, parkingDefaults, row)
   dialogVisible.value = true
 }
 
 const handleSave = async () => {
+  if (!isAdmin.value) return
   if (!parkingForm.name) {
     ElMessage.warning('请输入停车点名称')
     return
@@ -234,54 +243,57 @@ const handleSave = async () => {
   if (saving.value) return
   saving.value = true
   try {
-    // 不发送occupiedSpaces，因为后端会根据车辆动态计算
-    const { occupiedSpaces, ...formData } = parkingForm
+    const formData = parkingPayload(parkingForm)
     if (isEdit.value) {
       await api.parkingLots.update(parkingForm.id, formData)
-      ElMessage.success('更新成功')
+      if (lifetime.active) ElMessage.success('更新成功')
     } else {
       await api.parkingLots.create(formData)
-      ElMessage.success('添加成功')
+      if (lifetime.active) ElMessage.success('添加成功')
     }
+    if (!lifetime.active) return
     dialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+    if (lifetime.active) ElMessage.error(error.response?.data?.message || error.message || '操作失败')
   } finally {
     saving.value = false
   }
 }
 
 const handleDelete = async (row) => {
+  if (!isAdmin.value) return
   try {
     await ElMessageBox.confirm(`确定删除停车点 ${row.name}?`, '提示', { type: 'warning' })
+    if (!lifetime.active || !isAdmin.value) return
     await api.parkingLots.delete(row.id)
+    if (!lifetime.active) return
     ElMessage.success('删除成功')
     refreshData()
   } catch (error) {
-    if (error !== 'cancel') ElMessage.error('删除失败')
+    if (lifetime.active && error !== 'cancel' && error !== 'close') ElMessage.error(error.response?.data?.message || error.message || '删除失败')
   }
 }
 
 const refreshData = async () => {
+  if (!lifetime.active || refreshing) return
+  refreshing = true
   try {
     const res = await api.parkingLots.getAll()
+    if (!lifetime.active) return
     if (res.success) {
       parkingLots.value = res.data || []
     }
     updateChart()
     updateParkingMarkers()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '停车点数据加载失败')
+    if (lifetime.active) ElMessage.error(error.response?.data?.message || error.message || '停车点数据加载失败')
+  } finally {
+    refreshing = false
   }
 }
 
 const initMap = () => {
-  if (typeof AMap === 'undefined') {
-    console.error('AMap not loaded')
-    return
-  }
-
   map = new AMap.Map('parking-map', {
     zoom: 19,
     center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat],
@@ -290,46 +302,46 @@ const initMap = () => {
     features: ['bg', 'road', 'building', 'point']
   })
 
-  map.on('complete', () => {
+  mapController.track(map, () => {
     renderCampusBoundary()
     renderParkingMarkers()
     renderBuildingMarkers()
   })
 
-  AMap.Event.addListener(map, 'click', (e) => {
-    if (addMode.value) {
-      const clickedLngLat = new AMap.LngLat(e.lnglat.lng, e.lnglat.lat)
-      const isInCampus = AMap.GeometryUtil.isPointInPolygon(clickedLngLat, campusPath)
-      
-      if (isInCampus) {
-        addMarkerPos.value = {
-          lat: parseFloat(e.lnglat.lat.toFixed(6)),
-          lng: parseFloat(e.lnglat.lng.toFixed(6))
-        }
-        isEdit.value = false
-        dialogTitle.value = '添加停车点'
-        Object.assign(parkingForm, {
-          id: null,
-          name: '',
-          location: '',
-          latitude: addMarkerPos.value.lat,
-          longitude: addMarkerPos.value.lng,
-          totalSpaces: 20,
-          occupiedSpaces: 0,
-          description: ''
-        })
-        
-        const nearestBuilding = getNearestBuilding(e.lnglat.lat, e.lnglat.lng)
-        parkingForm.location = nearestBuilding ? nearestBuilding.name : '校园内'
-        parkingForm.name = ''
-        
-        dialogVisible.value = true
-        addMode.value = false
-      } else {
-        ElMessage.warning('只能在校园区域内添加停车点')
-      }
-    }
+  mapController.listen(map, 'click', handleMapClick)
+}
+
+const resetMap = () => {
+  safelyRemoveMarkers(parkingMarkers, removeMarkers)
+  safelyRemoveMarkers(buildingMarkers, removeMarkers)
+  parkingMarkers = []
+  buildingMarkers = []
+  safelyDestroyMap(map)
+  map = null
+  campusBoundary = null
+  addMode.value = false
+  mapRef.value?.replaceChildren()
+}
+
+const startMap = () => mapController.start(initMap)
+
+const handleMapClick = (event) => {
+  if (!isAdmin.value || !addMode.value) return
+  const position = getPosition({ latitude: event.lnglat.lat, longitude: event.lnglat.lng })
+  if (!position) return
+  if (!AMap.GeometryUtil.isPointInPolygon(new AMap.LngLat(position.lng, position.lat), campusPath)) {
+    ElMessage.warning('只能在校园区域内添加停车点')
+    return
+  }
+  addMarkerPos.value = { lat: Number(position.lat.toFixed(6)), lng: Number(position.lng.toFixed(6)) }
+  isEdit.value = false
+  dialogTitle.value = '添加停车点'
+  resetForm(parkingForm, parkingDefaults, {
+    latitude: addMarkerPos.value.lat, longitude: addMarkerPos.value.lng,
+    location: getNearestBuilding(position.lat, position.lng)?.name || '校园内'
   })
+  dialogVisible.value = true
+  addMode.value = false
 }
 
 const renderCampusBoundary = () => {
@@ -347,40 +359,7 @@ const renderCampusBoundary = () => {
     zIndex: 1
   })
 
-  campusBoundary.on('click', (e) => {
-    if (addMode.value) {
-      const clickedLngLat = new AMap.LngLat(e.lnglat.lng, e.lnglat.lat)
-      const isInCampus = AMap.GeometryUtil.isPointInPolygon(clickedLngLat, campusPath)
-      
-      if (isInCampus) {
-        addMarkerPos.value = {
-          lat: parseFloat(e.lnglat.lat.toFixed(6)),
-          lng: parseFloat(e.lnglat.lng.toFixed(6))
-        }
-        isEdit.value = false
-        dialogTitle.value = '添加停车点'
-        Object.assign(parkingForm, {
-          id: null,
-          name: '',
-          location: '',
-          latitude: addMarkerPos.value.lat,
-          longitude: addMarkerPos.value.lng,
-          totalSpaces: 20,
-          occupiedSpaces: 0,
-          description: ''
-        })
-        
-        const nearestBuilding = getNearestBuilding(e.lnglat.lat, e.lnglat.lng)
-        parkingForm.location = nearestBuilding ? nearestBuilding.name : '校园内'
-        parkingForm.name = ''
-        
-        dialogVisible.value = true
-        addMode.value = false
-      } else {
-        ElMessage.warning('只能在校园区域内添加停车点')
-      }
-    }
-  })
+  mapController.listen(campusBoundary, 'click', handleMapClick)
 
   campusBoundary.setMap(map)
 }
@@ -388,69 +367,55 @@ const renderCampusBoundary = () => {
 const renderParkingMarkers = () => {
   if (!map) return
 
-  parkingMarkers.forEach(m => m.setMap(null))
+  removeMarkers(parkingMarkers)
   parkingMarkers = []
 
   parkingLots.value.forEach(p => {
+    const position = getPosition(p)
+    if (!position) return
     const available = p.totalSpaces - (p.occupiedSpaces || 0)
     const isFull = available <= 0
     const isLow = available <= p.totalSpaces * 0.2
 
-    const markerContent = `
-      <div class="parking-marker ${isFull ? 'full' : ''} ${isLow ? 'low' : ''}">
-        <div class="parking-name">${p.name.substring(0, 4)}</div>
-        <div class="parking-count">${available}/${p.totalSpaces}</div>
-      </div>
-    `
-
-    const marker = new AMap.Marker({
-      position: [p.longitude, p.latitude],
-      content: markerContent,
+    const marker = createMarker(AMap, {
+      position: [position.lng, position.lat],
+      content: markerContent(`parking-marker ${isFull ? 'full' : isLow ? 'low' : ''}`, [{ className: 'parking-name', text: String(p.name ?? '').substring(0, 4) }, { className: 'parking-count', text: `${available}/${p.totalSpaces}` }]),
       offset: new AMap.Pixel(-35, -35),
       extData: p
-    })
+    }, () => mapController.render(() => {
+      if (isAdmin.value) showEditDialog(p)
+      else ElMessage.info(`${p.name}：可用车位 ${available}/${p.totalSpaces}`)
+    }))
 
-    marker.on('click', () => {
-      showEditDialog(p)
-    })
-
-    marker.setMap(map)
     parkingMarkers.push(marker)
+    marker.setMap(map)
   })
 }
 
 const renderBuildingMarkers = () => {
   if (!map) return
   
-  buildingMarkers.forEach(m => m.setMap(null))
+  removeMarkers(buildingMarkers)
   buildingMarkers = []
   
   campusBuildings.forEach(building => {
-    const markerContent = `
-      <div class="building-marker">
-        <div class="building-icon">🏢</div>
-      </div>
-    `
-    
-    const marker = new AMap.Marker({
+    const marker = createMarker(AMap, {
       position: [building.lng, building.lat],
-      content: markerContent,
+      content: markerContent('building-marker', [{ className: 'building-icon', text: '🏢' }]),
       offset: new AMap.Pixel(-15, -15),
       extData: building,
       zIndex: 50
-    })
-    
-    marker.on('click', () => {
+    }, () => mapController.render(() => {
       ElMessage.info(`点击位置：${building.name}`)
-    })
+    }))
     
-    marker.setMap(map)
     buildingMarkers.push(marker)
+    marker.setMap(map)
   })
 }
 
 const updateParkingMarkers = () => {
-  if (map) renderParkingMarkers()
+  if (map) mapController.render(renderParkingMarkers)
 }
 
 const updateChart = () => {
@@ -462,7 +427,7 @@ const updateChart = () => {
   }))
 
   statisticsChart.setOption({
-    tooltip: { trigger: 'item' },
+    tooltip: { trigger: 'item', renderMode: 'richText' },
     legend: { bottom: 10, left: 'center' },
     series: [{
       type: 'pie',
@@ -472,10 +437,12 @@ const updateChart = () => {
   })
 }
 
-const initChart = () => {
+const initChart = async () => {
+  const echarts = await import('@/utils/charts')
+  if (!lifetime.active || !statisticsChartRef.value) return
   statisticsChart = echarts.init(statisticsChartRef.value)
   statisticsChart.setOption({
-    tooltip: { trigger: 'item' },
+    tooltip: { trigger: 'item', renderMode: 'richText' },
     legend: { bottom: 10, left: 'center' },
     series: [{
       type: 'pie',
@@ -484,13 +451,21 @@ const initChart = () => {
     }]
   })
 
-  window.addEventListener('resize', () => statisticsChart?.resize())
+  lifetime.listen(window, 'resize', () => { statisticsChart?.resize(); mapController.render(() => map?.resize()) })
+  updateChart()
 }
 
-onMounted(() => {
-  initChart()
-  nextTick(() => initMap())
+onMounted(async () => {
+  await nextTick()
+  if (!lifetime.active) return
+  initChart().catch(() => { if (lifetime.active) ElMessage.error('图表加载失败，请重试') })
+  startMap()
   refreshData()
+})
+
+onUnmounted(() => {
+  lifetime.dispose()
+  statisticsChart?.dispose()
 })
 </script>
 

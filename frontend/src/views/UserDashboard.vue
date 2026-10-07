@@ -51,6 +51,7 @@
           <div class="card-header">
             <h3>停车点分布</h3>
           </div>
+          <MapStatus :state="mapState" data-map-panel="user-parking" @retry="startMaps" />
           <div id="user-map" ref="mapRef"></div>
         </div>
       </el-col>
@@ -62,6 +63,8 @@
           <div class="card-header">
             <h3>校园车辆位置</h3>
           </div>
+          <el-alert v-if="missingLocationCount" :title="`${missingLocationCount} 辆车辆暂无有效定位，未显示地图标记`" type="info" :closable="false" />
+          <MapStatus :state="mapState" data-map-panel="user-vehicles" @retry="startMaps" />
           <div id="vehicle-map" ref="vehicleMapRef"></div>
         </div>
       </el-col>
@@ -74,19 +77,28 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import api from '@/api'
+import { CAMPUS_CENTER, CAMPUS_PATH, createLifetime, createMarker, getPosition, loadAMap, markerContent, removeMarkers, subscribeAMapErrors, watchMapInitialization } from '@/utils/map'
+import MapStatus from '@/components/MapStatus.vue'
+import { createMapController, safelyDestroyMap, safelyRemoveMarkers } from '@/components/mapController'
 
 const mapRef = ref(null)
 const vehicleMapRef = ref(null)
+const mapState = ref({ phase: 'loading', kind: 'loading', message: '' })
 let map = null
 let vehicleMap = null
 let mapMarkers = []
 let vehicleMarkers = []
+const lifetime = createLifetime()
+const mapController = createMapController({ state: mapState, lifetime, makeLifetime: createLifetime, load: loadAMap,
+  subscribe: subscribeAMapErrors, watch: watchMapInitialization, cleanup: () => resetMaps() })
+let refreshing = false
 
 const vehicles = ref([])
 const parkingLots = ref([])
 const stations = ref([])
 
 const inUseVehicles = computed(() => vehicles.value.filter(v => v.status === 'IN_USE').length)
+const missingLocationCount = computed(() => vehicles.value.filter(v => !getPosition(v)).length)
 
 const lowBatteryCount = computed(() => {
   return vehicles.value.filter(v => v.batteryLevel < 20).length
@@ -97,7 +109,7 @@ const inUseVehicleList = computed(() => {
     .filter(v => v.status === 'IN_USE')
     .map(v => ({
       ...v,
-      parkingLotName: parkingLots.value.find(p => p.id === v.parkingLotId)?.name || '未知'
+      parkingLotName: parkingLots.value.find(p => String(p.id) === String(v.parkingLotId))?.name || '未知'
     }))
 })
 
@@ -108,104 +120,109 @@ const getBatteryType = (level) => {
 }
 
 const loadData = async () => {
+  if (!lifetime.active || refreshing) return
+  refreshing = true
   try {
     const [vehicleResponse, parkingResponse, stationResponse] = await Promise.all([
       api.vehicles.getByStatus('IN_USE'),
       api.parkingLots.getAll(),
       api.stations.getAll()
     ])
+    if (!lifetime.active) return
     vehicles.value = vehicleResponse.data || []
     parkingLots.value = parkingResponse.data || []
     stations.value = stationResponse.data || []
-    renderMarkers()
+    mapController.render(renderMarkers)
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '首页数据加载失败')
+    if (lifetime.active) ElMessage.error(error.response?.data?.message || error.message || '首页数据加载失败')
+  } finally {
+    refreshing = false
   }
 }
 
 const initMap = () => {
-  if (!mapRef.value) return
-
   map = new AMap.Map('user-map', {
     zoom: 16,
-    center: [103.8714, 30.2156],
+    center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat],
     mapStyle: 'amap://styles/satellite',
     viewMode: '3D'
   })
 
-  renderMarkers()
+  mapController.track(map, renderParkingMarkers)
 }
 
 const initVehicleMap = () => {
-  if (!vehicleMapRef.value) return
-
   vehicleMap = new AMap.Map('vehicle-map', {
     zoom: 16,
-    center: [103.8714, 30.2156],
+    center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat],
     mapStyle: 'amap://styles/satellite',
     viewMode: '3D'
   })
 
-  const CAMPUS_BOUNDARY = [
-    [103.8670, 30.2200],
-    [103.8760, 30.2190],
-    [103.8750, 30.2110],
-    [103.8665, 30.2120]
-  ]
-
-  const polygon = new AMap.Polygon({ path: CAMPUS_BOUNDARY, strokeColor: '#67c23a', strokeWeight: 3, fillOpacity: 0.1, fillColor: '#67c23a' })
-  vehicleMap.add(polygon)
-  renderMarkers()
+  mapController.track(vehicleMap, () => {
+    const polygon = new AMap.Polygon({ path: CAMPUS_PATH, strokeColor: '#67c23a', strokeWeight: 3, fillOpacity: 0.1, fillColor: '#67c23a' })
+    vehicleMap.add(polygon)
+    renderVehicleMarkers()
+  })
 }
 
-const getVehiclePosition = (vehicle) => {
-  if (vehicle.latitude == null || vehicle.longitude == null || vehicle.latitude === '' || vehicle.longitude === '') return null
-  const lat = Number(vehicle.latitude)
-  const lng = Number(vehicle.longitude)
-  return Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0) ? { lat, lng } : null
-}
-
-const renderMarkers = () => {
-  mapMarkers.forEach(marker => marker.setMap(null))
-  vehicleMarkers.forEach(marker => marker.setMap(null))
+const resetMaps = () => {
+  safelyRemoveMarkers(mapMarkers, removeMarkers)
+  safelyRemoveMarkers(vehicleMarkers, removeMarkers)
   mapMarkers = []
   vehicleMarkers = []
+  safelyDestroyMap(map)
+  safelyDestroyMap(vehicleMap)
+  map = null
+  vehicleMap = null
+  mapRef.value?.replaceChildren()
+  vehicleMapRef.value?.replaceChildren()
+}
+
+const startMaps = () => mapController.start(() => { initMap(); initVehicleMap() })
+
+const getVehiclePosition = getPosition
+
+const renderParkingMarkers = () => {
+  removeMarkers(mapMarkers)
+  mapMarkers = []
   if (map && typeof AMap !== 'undefined') {
     for (const item of [...parkingLots.value.map(x => ({ ...x, title: x.name, kind: 'parking-lot-marker' })), ...stations.value.map(x => ({ ...x, title: x.stationName, kind: 'station-marker-amap' }))]) {
-      if (item.latitude == null || item.longitude == null || item.latitude === '' || item.longitude === '') continue
-      const lat = Number(item.latitude), lng = Number(item.longitude)
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
-      const marker = new AMap.Marker({ position: [lng, lat], title: item.title, content: `<div class="${item.kind}">${(item.title || '?').charAt(0)}</div>`, offset: new AMap.Pixel(-20, -20) })
-      map.add(marker); mapMarkers.push(marker)
+      const position = getPosition(item)
+      if (!position) continue
+      const marker = createMarker(AMap, { position: [position.lng, position.lat], title: item.title, content: markerContent(item.kind, [{ text: String(item.title || '?').charAt(0) }]), offset: new AMap.Pixel(-20, -20) })
+      mapMarkers.push(marker); map.add(marker)
     }
   }
+}
+
+const renderVehicleMarkers = () => {
+  removeMarkers(vehicleMarkers)
+  vehicleMarkers = []
   if (vehicleMap && typeof AMap !== 'undefined') {
     for (const vehicle of vehicles.value) {
       const position = getVehiclePosition(vehicle)
       if (!position) continue
-      const marker = new AMap.Marker({ position: [position.lng, position.lat], title: `车辆: ${vehicle.vehicleNumber}\n电量: ${vehicle.batteryLevel}%`, content: `<div class="vehicle-marker-amap ${vehicle.batteryLevel < 20 ? 'low-battery' : ''}">${vehicle.batteryLevel ?? '-'}</div>`, offset: new AMap.Pixel(-20, -20) })
-      vehicleMap.add(marker); vehicleMarkers.push(marker)
+      const marker = createMarker(AMap, { position: [position.lng, position.lat], title: `车辆: ${vehicle.vehicleNumber}\n电量: ${vehicle.batteryLevel}%`, content: markerContent(`vehicle-marker-amap ${vehicle.batteryLevel < 20 ? 'low-battery' : ''}`, [{ text: vehicle.batteryLevel ?? '-' }]), offset: new AMap.Pixel(-20, -20) })
+      vehicleMarkers.push(marker); vehicleMap.add(marker)
     }
   }
 }
+
+const renderMarkers = () => { renderParkingMarkers(); renderVehicleMarkers() }
 
 const refreshData = async () => {
   await loadData()
 }
 
 onMounted(async () => {
+  startMaps()
+  lifetime.listen(window, 'resize', () => mapController.render(() => { map?.resize(); vehicleMap?.resize() }))
   await loadData()
-  initMap()
-  initVehicleMap()
 })
 
 onUnmounted(() => {
-  if (map) {
-    map.destroy()
-  }
-  if (vehicleMap) {
-    vehicleMap.destroy()
-  }
+  lifetime.dispose()
 })
 </script>
 

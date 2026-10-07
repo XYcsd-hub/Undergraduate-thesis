@@ -78,6 +78,8 @@
           <div class="card-header">
             <h3>实时车辆位置 - 四川大学锦江学院（校内运营区域）</h3>
           </div>
+          <el-alert v-if="missingLocationCount" :title="`${missingLocationCount} 辆车辆暂无有效定位，未显示地图标记`" type="info" :closable="false" />
+          <MapStatus :state="mapState" data-map-panel="dashboard" @retry="startMap" />
           <div id="dashboard-map" ref="mapRef"></div>
 
           <div class="map-legend">
@@ -105,10 +107,12 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
-import * as echarts from 'echarts'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '@/api'
+import { CAMPUS_CENTER, CAMPUS_PATH, createLifetime, createMarker, getPosition, loadAMap, markerContent, removeMarkers, subscribeAMapErrors, watchMapInitialization } from '@/utils/map'
+import MapStatus from '@/components/MapStatus.vue'
+import { createMapController, safelyDestroyMap, safelyRemoveMarkers } from '@/components/mapController'
 
 const stats = ref({
   totalVehicles: 0,
@@ -125,6 +129,7 @@ const stats = ref({
 
 const vehicleList = ref([])
 const parkingLots = ref([])
+const mapState = ref({ phase: 'loading', kind: 'loading', message: '' })
 let statusChart = null
 let workOrderChart = null
 let areaChart = null
@@ -133,7 +138,11 @@ let map = null
 let vehicleMarkers = []
 let parkingMarkers = []
 let campusBoundary = null
-let refreshTimer = null
+const lifetime = createLifetime()
+const mapController = createMapController({ state: mapState, lifetime, makeLifetime: createLifetime, load: loadAMap,
+  subscribe: subscribeAMapErrors, watch: watchMapInitialization, cleanup: () => resetMap() })
+let refreshing = false
+const missingLocationCount = computed(() => vehicleList.value.filter(v => !getPosition(v)).length)
 
 const statusChartRef = ref(null)
 const workOrderChartRef = ref(null)
@@ -141,15 +150,16 @@ const areaChartRef = ref(null)
 const violationChartRef = ref(null)
 const mapRef = ref(null)
 
-const CAMPUS_CENTER = { lat: 30.2156, lng: 103.8714 }
-
 const refreshData = async () => {
+  if (!lifetime.active || refreshing) return
+  refreshing = true
   try {
     const [dashboardRes, vehiclesRes, parkingRes] = await Promise.all([
       api.dashboard.getStats(),
       api.vehicles.getAll(),
       api.parkingLots.getAll()
     ])
+    if (!lifetime.active) return
 
     if (dashboardRes.success) {
       stats.value = dashboardRes.data
@@ -164,18 +174,15 @@ const refreshData = async () => {
     }
 
     updateCharts()
-    updateMapMarkers()
+    mapController.render(updateMapMarkers)
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '首页数据加载失败')
+    if (lifetime.active) ElMessage.error(error.response?.data?.message || error.message || '首页数据加载失败')
+  } finally {
+    refreshing = false
   }
 }
 
 const initMap = () => {
-  if (typeof AMap === 'undefined') {
-    console.error('AMap not loaded')
-    return
-  }
-
   map = new AMap.Map('dashboard-map', {
     zoom: 19,
     center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat],
@@ -184,11 +191,24 @@ const initMap = () => {
     features: ['bg', 'road', 'building', 'point']
   })
 
-  map.on('complete', () => {
+  mapController.track(map, () => {
     renderCampusBoundary()
     updateMapMarkers()
   })
 }
+
+const resetMap = () => {
+  safelyRemoveMarkers(vehicleMarkers, removeMarkers)
+  safelyRemoveMarkers(parkingMarkers, removeMarkers)
+  vehicleMarkers = []
+  parkingMarkers = []
+  safelyDestroyMap(map)
+  map = null
+  campusBoundary = null
+  mapRef.value?.replaceChildren()
+}
+
+const startMap = () => mapController.start(initMap)
 
 const renderCampusBoundary = () => {
   if (!map) return
@@ -197,15 +217,8 @@ const renderCampusBoundary = () => {
     campusBoundary.setMap(null)
   }
 
-  const campusPath = [
-    [103.8670, 30.2200],
-    [103.8760, 30.2190],
-    [103.8750, 30.2110],
-    [103.8665, 30.2120]
-  ]
-
   campusBoundary = new AMap.Polygon({
-    path: campusPath,
+    path: CAMPUS_PATH,
     borderWeight: 3,
     strokeColor: '#67c23a',
     strokeOpacity: 0.8,
@@ -240,55 +253,39 @@ const renderCampusBoundary = () => {
 const renderParkingMarkers = () => {
   if (!map) return
 
-  parkingMarkers.forEach(m => m.setMap(null))
+  removeMarkers(parkingMarkers)
   parkingMarkers = []
 
   parkingLots.value.forEach(p => {
+    const position = getPosition(p)
+    if (!position) return
     const available = p.totalSpaces - (p.occupiedSpaces || 0)
     const isFull = available <= 0
     const isLow = available <= p.totalSpaces * 0.2
 
-    const markerContent = `
-      <div class="parking-marker ${isFull ? 'full' : ''} ${isLow ? 'low' : ''}">
-        <div class="parking-p">P</div>
-      </div>
-    `
-
-    const marker = new AMap.Marker({
-      position: [p.longitude, p.latitude],
-      content: markerContent,
+    const marker = createMarker(AMap, {
+      position: [position.lng, position.lat],
+      content: markerContent(`parking-marker ${isFull ? 'full' : isLow ? 'low' : ''}`, [{ className: 'parking-p', text: 'P' }]),
       offset: new AMap.Pixel(-25, -25),
       extData: p,
       zIndex: 50
     })
 
-    marker.setMap(map)
     parkingMarkers.push(marker)
+    marker.setMap(map)
   })
 }
 
-const getVehiclePosition = (vehicle) => {
-  if (vehicle.parkingLotId != null) {
-    const parkingLot = parkingLots.value.find(p => String(p.id) === String(vehicle.parkingLotId))
-    if (parkingLot && parkingLot.latitude && parkingLot.longitude) {
-      return { lat: parkingLot.latitude, lng: parkingLot.longitude }
-    }
-  }
-  return CAMPUS_CENTER
-}
+const getVehiclePosition = getPosition
 
 const createVehicleMarker = (vehicle) => {
   const position = getVehiclePosition(vehicle)
+  if (!position) return null
 
-  const marker = new AMap.Marker({
-    position: [position.lng + 0.00015, position.lat + 0.00015],
+  const marker = createMarker(AMap, {
+    position: [position.lng, position.lat],
     title: `车辆: ${vehicle.vehicleNumber}\n电量: ${vehicle.batteryLevel}%\n停车点: ${getParkingLotName(vehicle.parkingLotId)}`,
-    content: `
-      <div class="vehicle-marker-dashboard ${vehicle.batteryLevel < 20 ? 'low-battery' : ''}">
-        <div class="vehicle-name">${vehicle.vehicleNumber}</div>
-        <div class="vehicle-battery">${vehicle.batteryLevel}%</div>
-      </div>
-    `,
+    content: markerContent(`vehicle-marker-dashboard ${vehicle.batteryLevel < 20 ? 'low-battery' : ''}`, [{ className: 'vehicle-name', text: vehicle.vehicleNumber }, { className: 'vehicle-battery', text: `${vehicle.batteryLevel ?? '-'}%` }]),
     extData: vehicle,
     offset: new AMap.Pixel(-22, -22),
     zIndex: 100
@@ -306,15 +303,16 @@ const getParkingLotName = (parkingLotId) => {
 const updateMapMarkers = () => {
   if (!map) return
 
-  vehicleMarkers.forEach(m => m.setMap(null))
+  removeMarkers(vehicleMarkers)
   vehicleMarkers = []
 
   renderParkingMarkers()
 
   vehicleList.value.forEach(vehicle => {
     const marker = createVehicleMarker(vehicle)
-    marker.setMap(map)
+    if (!marker) return
     vehicleMarkers.push(marker)
+    marker.setMap(map)
   })
 }
 
@@ -361,9 +359,11 @@ const updateCharts = () => {
   }
 }
 
-const initCharts = () => {
+const initCharts = async () => {
+  const echarts = await import('@/utils/charts')
+  if (!lifetime.active) return
   const commonOptions = {
-    tooltip: { trigger: 'item' },
+    tooltip: { trigger: 'item', renderMode: 'richText' },
     legend: { bottom: 10, left: 'center' }
   }
 
@@ -392,7 +392,7 @@ const initCharts = () => {
 
   areaChart = echarts.init(areaChartRef.value)
   areaChart.setOption({
-    tooltip: { trigger: 'axis' },
+    tooltip: { trigger: 'axis', renderMode: 'richText' },
     xAxis: { type: 'category', data: [] },
     yAxis: { type: 'value', name: '数量' },
     series: [{
@@ -413,31 +413,26 @@ const initCharts = () => {
     }]
   })
 
-  window.addEventListener('resize', () => {
+  lifetime.listen(window, 'resize', () => {
     statusChart?.resize()
     workOrderChart?.resize()
     areaChart?.resize()
     violationChart?.resize()
-    map?.resize()
+    mapController.render(() => map?.resize())
   })
+  updateCharts()
 }
 
 onMounted(() => {
-  initCharts()
-  setTimeout(() => {
-    initMap()
-  }, 500)
+  initCharts().catch(() => { if (lifetime.active) ElMessage.error('图表加载失败，请重试') })
+  startMap()
   refreshData()
-
-  refreshTimer = setInterval(() => {
-    refreshData()
-  }, 30000)
+  lifetime.interval(refreshData, 30000)
 })
 
 onUnmounted(() => {
-  if (refreshTimer) clearInterval(refreshTimer)
-  window.removeEventListener('resize', () => {})
-  if (map) map.destroy()
+  lifetime.dispose()
+  for (const chart of [statusChart, workOrderChart, areaChart, violationChart]) chart?.dispose()
 })
 </script>
 

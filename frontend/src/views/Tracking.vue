@@ -18,11 +18,11 @@
       </div>
       <div class="stat-card">
         <div class="stat-value">{{ inMotionCount }}</div>
-        <div class="stat-label">移动中车辆</div>
+        <div class="stat-label">在用车辆</div>
       </div>
       <div class="stat-card">
-        <div class="stat-value">{{ parkedCount }}</div>
-        <div class="stat-label">停放中车辆</div>
+        <div class="stat-value">{{ missingLocationCount }}</div>
+        <div class="stat-label">暂无定位车辆</div>
       </div>
     </div>
 
@@ -32,7 +32,7 @@
       :closable="false"
       style="margin-bottom: 20px;">
       <template #default>
-        所有车辆仅限在<strong>四川大学锦江学院</strong>范围内使用，超出校园边界将自动告警。
+        地图显示已上报的定位；<strong>四川大学锦江学院</strong>校园边界供查看，未上报定位的车辆不显示地图标记。
       </template>
     </el-alert>
 
@@ -40,6 +40,7 @@
       <div class="card-header">
         <h3>校园地图 - 四川大学锦江学院（校内运营区域）</h3>
       </div>
+      <MapStatus :state="mapState" data-map-panel="tracking" @retry="startMap" />
       <div id="map" ref="mapRef"></div>
 
       <div class="map-legend">
@@ -92,13 +93,20 @@
         <div class="detail-row">
           <span class="detail-label">使用区域:</span>
           <span class="detail-value">
-            <el-tag type="success">校内</el-tag>
+            <el-tag type="info">{{ getVehiclePosition(selectedVehicle) ? '坐标已上报' : '暂无定位' }}</el-tag>
           </span>
         </div>
       </div>
+      <el-form v-if="isAdmin && selectedVehicle" label-width="100px">
+        <el-form-item label="目标停车点">
+          <el-select v-model="dispatchTargetId" placeholder="选择调度目标">
+            <el-option v-for="lot in parkingLots.filter(item => String(item.id) !== String(selectedVehicle.parkingLotId))" :key="lot.id" :label="lot.name" :value="lot.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
       <template #footer>
         <el-button @click="detailDialogVisible = false">关闭</el-button>
-        <el-button type="primary" :loading="dispatching" :disabled="dispatching" @click="generateDispatchOrder(selectedVehicle)">生成调度单</el-button>
+        <el-button v-if="isAdmin" type="primary" :loading="dispatching" :disabled="dispatching" @click="generateDispatchOrder(selectedVehicle)">生成调度单</el-button>
       </template>
     </el-dialog>
   </div>
@@ -108,34 +116,35 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '@/api'
+import { currentUser } from '@/store/session'
+import { CAMPUS_CENTER, CAMPUS_PATH, createLifetime, createMarker, getPosition, loadAMap, markerContent, removeMarkers, subscribeAMapErrors, watchMapInitialization } from '@/utils/map'
+import MapStatus from '@/components/MapStatus.vue'
+import { createMapController, safelyDestroyMap, safelyRemoveMarkers } from '@/components/mapController'
 
 const vehicles = ref([])
-const geofences = ref([])
-const stations = ref([])
 const parkingLots = ref([])
 const detailDialogVisible = ref(false)
 const selectedVehicle = ref(null)
 const dispatching = ref(false)
+const dispatchTargetId = ref(null)
+const isAdmin = computed(() => currentUser.value?.role === 'admin')
 const mapRef = ref(null)
+const mapState = ref({ phase: 'loading', kind: 'loading', message: '' })
 
 let map = null
 let vehicleMarkers = []
 let parkingMarkers = []
 let campusBoundary = null
-let refreshTimer = null
-
-const CAMPUS_CENTER = { lat: 30.2156, lng: 103.8714 }
+const lifetime = createLifetime()
+const mapController = createMapController({ state: mapState, lifetime, makeLifetime: createLifetime, load: loadAMap,
+  subscribe: subscribeAMapErrors, watch: watchMapInitialization, cleanup: () => resetMap() })
+let refreshing = false
 
 const lowBatteryCount = computed(() => vehicles.value.filter(v => v.batteryLevel < 20).length)
 const inMotionCount = computed(() => vehicles.value.filter(v => v.status === 'IN_USE').length)
-const parkedCount = computed(() => vehicles.value.filter(v => v.status !== 'IN_USE').length)
+const missingLocationCount = computed(() => vehicles.value.filter(v => !getPosition(v)).length)
 
 const initMap = () => {
-  if (typeof AMap === 'undefined') {
-    ElMessage.error('地图加载失败，请刷新页面')
-    return
-  }
-
   map = new AMap.Map('map', {
     zoom: 19,
     center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat],
@@ -144,26 +153,31 @@ const initMap = () => {
     features: ['bg', 'road', 'building', 'point']
   })
 
-  map.on('complete', () => {
-    console.log('地图加载完成')
+  mapController.track(map, () => {
     renderCampusBoundary()
     renderMarkers()
   })
 }
 
+const resetMap = () => {
+  safelyRemoveMarkers(vehicleMarkers, removeMarkers)
+  safelyRemoveMarkers(parkingMarkers, removeMarkers)
+  vehicleMarkers = []
+  parkingMarkers = []
+  safelyDestroyMap(map)
+  map = null
+  campusBoundary = null
+  mapRef.value?.replaceChildren()
+}
+
+const startMap = () => mapController.start(initMap)
+
 const renderCampusBoundary = () => {
   if (!map) return
   if (campusBoundary) campusBoundary.setMap(null)
 
-  const campusPath = [
-    [103.8670, 30.2200],
-    [103.8760, 30.2190],
-    [103.8750, 30.2110],
-    [103.8665, 30.2120]
-  ]
-
   campusBoundary = new AMap.Polygon({
-    path: campusPath,
+    path: CAMPUS_PATH,
     borderWeight: 3,
     strokeColor: '#67c23a',
     strokeOpacity: 0.8,
@@ -199,31 +213,26 @@ const renderCampusBoundary = () => {
 const renderParkingMarkers = () => {
   if (!map) return
 
-  parkingMarkers.forEach(m => m.setMap(null))
+  removeMarkers(parkingMarkers)
   parkingMarkers = []
 
   parkingLots.value.forEach(p => {
-    if (p.latitude == null || p.longitude == null || p.latitude === '' || p.longitude === '') return
+    const position = getPosition(p)
+    if (!position) return
     const available = p.totalSpaces - (p.occupiedSpaces || 0)
     const isFull = available <= 0
     const isLow = available <= p.totalSpaces * 0.2
 
-    const markerContent = `
-      <div class="parking-marker ${isFull ? 'full' : ''} ${isLow ? 'low' : ''}">
-        <div class="parking-p">P</div>
-      </div>
-    `
-
-    const marker = new AMap.Marker({
-      position: [p.longitude, p.latitude],
-      content: markerContent,
+    const marker = createMarker(AMap, {
+      position: [position.lng, position.lat],
+      content: markerContent(`parking-marker ${isFull ? 'full' : isLow ? 'low' : ''}`, [{ className: 'parking-p', text: 'P' }]),
       offset: new AMap.Pixel(-25, -25),
       extData: p,
       zIndex: 50
     })
 
-    marker.setMap(map)
     parkingMarkers.push(marker)
+    marker.setMap(map)
   })
 }
 
@@ -231,44 +240,24 @@ const createVehicleMarker = (vehicle) => {
   const position = getVehiclePosition(vehicle)
   if (!position) return null
   
-  console.log('创建车辆标记:', vehicle.vehicleNumber, position)
-  
-  const marker = new AMap.Marker({
+  const marker = createMarker(AMap, {
     position: [position.lng, position.lat],
     title: `车辆: ${vehicle.vehicleNumber}\n电量: ${vehicle.batteryLevel}%\n停车点: ${getParkingLotName(vehicle.parkingLotId)}`,
-    content: `
-      <div class="vehicle-marker-amap ${vehicle.batteryLevel < 20 ? 'low-battery' : ''}">
-        <div class="vehicle-name">${vehicle.vehicleNumber}</div>
-        <div class="vehicle-battery">${vehicle.batteryLevel}%</div>
-      </div>
-    `,
+    content: markerContent(`vehicle-marker-amap ${vehicle.batteryLevel < 20 ? 'low-battery' : ''}`, [{ className: 'vehicle-name', text: vehicle.vehicleNumber }, { className: 'vehicle-battery', text: `${vehicle.batteryLevel ?? '-'}%` }]),
     extData: vehicle,
     offset: new AMap.Pixel(-22, -22),
     zIndex: 100
-  })
-
-  marker.on('click', () => {
-    showVehicleDetail(vehicle)
-  })
+  }, () => mapController.render(() => showVehicleDetail(vehicle)))
 
   return marker
 }
 
-const getVehiclePosition = (vehicle) => {
-  if (vehicle.latitude == null || vehicle.longitude == null || vehicle.latitude === '' || vehicle.longitude === '') return null
-  const lat = Number(vehicle.latitude)
-  const lng = Number(vehicle.longitude)
-  return Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0) ? { lat, lng } : null
-}
+const getVehiclePosition = getPosition
 
 const renderMarkers = () => {
   if (!map) return
 
-  console.log('=== 渲染标记 ===')
-  console.log('停车点数据:', parkingLots.value)
-  console.log('车辆数据:', vehicles.value)
-
-  vehicleMarkers.forEach(m => m.setMap(null))
+  removeMarkers(vehicleMarkers)
   vehicleMarkers = []
 
   renderParkingMarkers()
@@ -276,8 +265,8 @@ const renderMarkers = () => {
   vehicles.value.forEach(vehicle => {
     const marker = createVehicleMarker(vehicle)
     if (!marker) return
-    marker.setMap(map)
     vehicleMarkers.push(marker)
+    marker.setMap(map)
   })
 }
 
@@ -298,71 +287,68 @@ const getParkingLotName = (parkingLotId) => {
 }
 
 const showVehicleDetail = (vehicle) => {
+  dispatchTargetId.value = null
   selectedVehicle.value = vehicle
   detailDialogVisible.value = true
 }
 
 const generateDispatchOrder = async (vehicle) => {
-  if (!vehicle || dispatching.value) return
+  if (!isAdmin.value || !vehicle || dispatching.value) return
+  if (!vehicle.parkingLotId || !dispatchTargetId.value) {
+    ElMessage.warning('车辆须有关联的原停车点，并请选择目标停车点')
+    return
+  }
   dispatching.value = true
   try {
-    const lot = parkingLots.value.find(item => String(item.id) === String(vehicle.parkingLotId))
-    const sourceArea = vehicle.area || vehicle.sourceArea || lot?.name || undefined
     const response = await api.workOrders.create({
       type: 'DISPATCH', vehicleId: vehicle.id, vehicleNumber: vehicle.vehicleNumber,
-      sourceArea, priority: 'NORMAL'
+      sourceParkingLotId: vehicle.parkingLotId, targetParkingLotId: dispatchTargetId.value, priority: 'NORMAL'
     })
+    if (!lifetime.active) return
     const orderNumber = response.data?.orderNumber || response.data?.workOrderNumber
     if (!orderNumber) throw new Error('工单已提交，但响应缺少工单编号')
     ElMessage.success(`调度单已创建：${orderNumber}`)
     detailDialogVisible.value = false
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '调度单创建失败')
+    if (lifetime.active) ElMessage.error(error.response?.data?.message || error.message || '调度单创建失败')
   } finally {
     dispatching.value = false
   }
 }
 
 const refreshData = async () => {
+  if (!lifetime.active || refreshing) return
+  refreshing = true
   try {
-    const [vehiclesRes, geofencesRes, stationsRes, parkingRes] = await Promise.all([
+    const [vehiclesRes, parkingRes] = await Promise.all([
       api.vehicles.getAll(),
-      api.geofences.getAll(),
-      api.stations.getAll(),
       api.parkingLots.getAll()
     ])
-
-
+    if (!lifetime.active) return
     if (vehiclesRes.success) vehicles.value = vehiclesRes.data || []
-    if (geofencesRes.success) geofences.value = geofencesRes.data || []
-    if (stationsRes.success) stations.value = stationsRes.data || []
     if (parkingRes.success) parkingLots.value = parkingRes.data || []
 
     if (map) {
-      renderMarkers()
+      mapController.render(renderMarkers)
     }
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '定位数据加载失败')
+    if (lifetime.active) ElMessage.error(error.response?.data?.message || error.message || '定位数据加载失败')
+  } finally {
+    refreshing = false
   }
 }
 
-onMounted(() => {
-  nextTick(() => {
-    setTimeout(() => {
-      initMap()
-    }, 500)
-
-    refreshData()
-
-    refreshTimer = setInterval(() => {
-      refreshData()
-    }, 30000)
-  })
+onMounted(async () => {
+  await nextTick()
+  if (!lifetime.active) return
+  startMap()
+  refreshData()
+  lifetime.listen(window, 'resize', () => mapController.render(() => map?.resize()))
+  lifetime.interval(refreshData, 30000)
 })
 
 onUnmounted(() => {
-  if (refreshTimer) clearInterval(refreshTimer)
-  if (map) map.destroy()
+  lifetime.dispose()
 })
 </script>
 

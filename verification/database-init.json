@@ -1,0 +1,58 @@
+{
+  "verifiedAt": "2026-10-07T10:41:28.808899+08:00",
+  "database": "undergraduate",
+  "host": "localhost",
+  "port": 3306,
+  "migration": "0002_integrity_security",
+  "parkingLots": [
+    {
+      "id": 1,
+      "name": "教学区停车点",
+      "capacity": 30,
+      "vehicleCount": 2,
+      "latitude": 30.2156,
+      "longitude": 103.8714
+    },
+    {
+      "id": 2,
+      "name": "宿舍区停车点",
+      "capacity": 50,
+      "vehicleCount": 0,
+      "latitude": 30.2134,
+      "longitude": 103.8742
+    },
+    {
+      "id": 3,
+      "name": "实验楼停车点",
+      "capacity": 20,
+      "vehicleCount": 0,
+      "latitude": 30.2178,
+      "longitude": 103.8695
+    }
+  ],
+  "vehicles": [
+    {
+      "id": 1,
+      "vehicleNumber": "EV001",
+      "parkingLotId": 1,
+      "batteryLevel": 100,
+      "status": "IN_USE",
+      "latitude": null,
+      "longitude": null
+    },
+    {
+      "id": 2,
+      "vehicleNumber": "EV002",
+      "parkingLotId": 1,
+      "batteryLevel": 85,
+      "status": "IN_USE",
+      "latitude": null,
+      "longitude": null
+    }
+  ],
+  "accountCount": 0,
+  "schemaVerified": true,
+  "reconnectVerified": true,
+  "repeatSeedVerified": true,
+  "source": "backend/seed_demo.py"
+}

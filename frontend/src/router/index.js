@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import api from '@/api'
-import { clearSession, currentUser, getToken, setCurrentUser } from '@/store/session'
+import { currentUser, getToken, validateSession } from '@/store/session'
+import { ElMessage } from 'element-plus'
 
 const routes = [
   {
@@ -12,7 +13,7 @@ const routes = [
     path: '/',
     name: 'Dashboard',
     component: () => import('../views/Dashboard.vue'),
-    meta: { requiresAuth: true }
+    meta: { requiresAuth: true, role: 'admin' }
   },
   {
     path: '/vehicles',
@@ -36,7 +37,7 @@ const routes = [
     path: '/workorders',
     name: 'WorkOrders',
     component: () => import('../views/WorkOrders.vue'),
-    meta: { requiresAuth: true }
+    meta: { requiresAuth: true, role: 'admin' }
   },
   {
     path: '/personnel',
@@ -87,19 +88,17 @@ const router = createRouter({
   routes
 })
 
-let sessionValidated = false
-
 router.beforeEach(async (to) => {
   const token = getToken()
-  if (token && !sessionValidated) {
+  if (token && to.meta.requiresAuth) {
     try {
-      const response = await api.auth.me()
-      setCurrentUser(response.data)
-      sessionValidated = true
-    } catch {
-      clearSession()
-      sessionValidated = true
-      return to.path === '/login' ? true : '/login'
+      await validateSession(api.auth.me, { force: to.meta.role === 'admin' })
+    } catch (error) {
+      if (error.response?.status !== 401) {
+        currentUser.value = null
+        ElMessage.error(error.message || '登录状态验证失败，请稍后重试')
+      }
+      return '/login'
     }
   }
 

@@ -21,6 +21,7 @@
         <el-option label="定期保养" value="REGULAR" />
         <el-option label="维修" value="REPAIR" />
         <el-option label="年检" value="INSPECTION" />
+        <el-option label="电池更换" value="BATTERY_REPLACEMENT" />
         <el-option label="轮胎更换" value="TIRE_REPLACEMENT" />
         <el-option label="刹车维修" value="BRAKE_SERVICE" />
         <el-option label="其他" value="OTHER" />
@@ -65,13 +66,16 @@
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="600px" class="form-dialog">
       <el-form :model="maintenanceForm" label-width="100px">
         <el-form-item label="车辆编号">
-          <el-input v-model="maintenanceForm.vehicleNumber" />
+          <el-select v-model="maintenanceForm.vehicleId" placeholder="选择车辆" filterable style="width: 100%">
+            <el-option v-for="vehicle in vehicles" :key="vehicle.id" :label="vehicle.vehicleNumber" :value="vehicle.id" />
+          </el-select>
         </el-form-item>
         <el-form-item label="维保类型">
           <el-select v-model="maintenanceForm.type">
             <el-option label="定期保养" value="REGULAR" />
             <el-option label="维修" value="REPAIR" />
             <el-option label="年检" value="INSPECTION" />
+        <el-option label="电池更换" value="BATTERY_REPLACEMENT" />
             <el-option label="轮胎更换" value="TIRE_REPLACEMENT" />
             <el-option label="刹车维修" value="BRAKE_SERVICE" />
             <el-option label="其他" value="OTHER" />
@@ -90,10 +94,10 @@
           <el-input v-model="maintenanceForm.workshop" />
         </el-form-item>
         <el-form-item label="维保日期">
-          <el-date-picker v-model="maintenanceForm.maintenanceDate" type="date" />
+          <el-date-picker v-model="maintenanceForm.maintenanceDate" type="date" value-format="YYYY-MM-DD" />
         </el-form-item>
         <el-form-item label="下次维保">
-          <el-date-picker v-model="maintenanceForm.nextMaintenanceDate" type="date" />
+          <el-date-picker v-model="maintenanceForm.nextMaintenanceDate" type="date" value-format="YYYY-MM-DD" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -139,12 +143,14 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { MagicStick } from '@element-plus/icons-vue'
 import api from '@/api'
+import { getErrorMessage, maintenancePayload, resetForm, resolveVehicleId, toDateOnly } from '@/utils/forms'
 
 const maintenanceRecords = ref([])
+const vehicles = ref([])
 const searchText = ref('')
 const filterType = ref('')
 const dialogVisible = ref(false)
@@ -158,6 +164,7 @@ const diagnosisResult = ref(null)
 const diagnosisError = ref('')
 const diagnosing = ref(false)
 const saving = ref(false)
+let diagnosisController = null
 const diagnosisSections = computed(() => diagnosisResult.value ? [
   { key: 'possibleCauses', title: '可能原因', items: diagnosisResult.value.possibleCauses || [] },
   { key: 'troubleshootingSteps', title: '排查步骤', items: diagnosisResult.value.troubleshootingSteps || [] },
@@ -173,33 +180,36 @@ const startDiagnosis = async () => {
   }
   if (diagnosing.value) return
   diagnosing.value = true
+  diagnosisController = new AbortController()
   diagnosisError.value = ''
   diagnosisResult.value = null
   try {
-    const response = await api.maintenance.diagnose(description)
+    const response = await api.maintenance.diagnose(description, diagnosisController.signal)
     diagnosisResult.value = response.data
   } catch (error) {
-    diagnosisError.value = error.response?.data?.message || error.message || '诊断失败，请稍后重试'
+    if (error.code !== 'ERR_CANCELED') diagnosisError.value = getErrorMessage(error, '诊断失败，请稍后重试')
   } finally {
     diagnosing.value = false
   }
 }
 
-const maintenanceForm = reactive({
-  vehicleNumber: '',
+const newMaintenanceForm = () => ({
+  id: null,
+  vehicleId: null,
   type: 'REGULAR',
   description: '',
   cost: 0,
   operator: '',
   workshop: '',
-  maintenanceDate: null,
+  maintenanceDate: toDateOnly(new Date()),
   nextMaintenanceDate: null
 })
+const maintenanceForm = reactive(newMaintenanceForm())
 
 const filteredRecords = computed(() => {
   return maintenanceRecords.value.filter(r => {
     const matchSearch = !searchText.value ||
-      r.vehicleNumber.includes(searchText.value)
+      (r.vehicleNumber || '').includes(searchText.value)
     const matchType = !filterType.value || r.type === filterType.value
     return matchSearch && matchType
   })
@@ -210,6 +220,7 @@ const getTypeText = (type) => {
     REGULAR: '定期保养',
     REPAIR: '维修',
     INSPECTION: '年检',
+      BATTERY_REPLACEMENT: '电池更换',
     TIRE_REPLACEMENT: '轮胎更换',
     BRAKE_SERVICE: '刹车维修',
     OTHER: '其他'
@@ -219,29 +230,23 @@ const getTypeText = (type) => {
 
 const formatDate = (date) => {
   if (!date) return '-'
-  return new Date(date).toLocaleDateString('zh-CN')
+  return new Date(date).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })
 }
 
 const showAddDialog = () => {
   isEdit.value = false
   dialogTitle.value = '添加记录'
-  Object.assign(maintenanceForm, {
-    vehicleNumber: '',
-    type: 'REGULAR',
-    description: '',
-    cost: 0,
-    operator: '',
-    workshop: '',
-    maintenanceDate: null,
-    nextMaintenanceDate: null
-  })
+  resetForm(maintenanceForm, newMaintenanceForm())
   dialogVisible.value = true
 }
 
 const showEditDialog = (row) => {
   isEdit.value = true
   dialogTitle.value = '编辑记录'
-  Object.assign(maintenanceForm, { ...row })
+  resetForm(maintenanceForm, newMaintenanceForm(), {
+    ...row, vehicleId: resolveVehicleId(row, vehicles.value), cost: row.cost ?? 0,
+    maintenanceDate: toDateOnly(row.maintenanceDate), nextMaintenanceDate: toDateOnly(row.nextMaintenanceDate)
+  })
   dialogVisible.value = true
 }
 
@@ -249,17 +254,18 @@ const handleSave = async () => {
   if (saving.value) return
   saving.value = true
   try {
+    const payload = maintenancePayload(maintenanceForm, vehicles.value)
     if (isEdit.value) {
-      await api.maintenance.update(maintenanceForm.id, maintenanceForm)
+      await api.maintenance.update(maintenanceForm.id, payload)
       ElMessage.success('更新成功')
     } else {
-      await api.maintenance.create(maintenanceForm)
+      await api.maintenance.create(payload)
       ElMessage.success('添加成功')
     }
     dialogVisible.value = false
     refreshData()
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '操作失败')
+    ElMessage.error(getErrorMessage(error, '操作失败'))
   } finally {
     saving.value = false
   }
@@ -272,7 +278,7 @@ const handleDelete = async (row) => {
     ElMessage.success('删除成功')
     refreshData()
   } catch (error) {
-    if (error !== 'cancel') ElMessage.error('删除失败')
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(getErrorMessage(error, '删除失败'))
   }
 }
 
@@ -284,24 +290,28 @@ const showUpcomingDialog = async () => {
     }
     upcomingDialogVisible.value = true
   } catch (error) {
-    ElMessage.error('获取失败')
+    ElMessage.error(getErrorMessage(error, '获取失败'))
   }
 }
 
 const refreshData = async () => {
   try {
-    const res = await api.maintenance.getAll()
+    const [res, vehiclesRes] = await Promise.all([api.maintenance.getAll(), api.vehicles.getAll()])
+    vehicles.value = vehiclesRes.data || []
     if (res.success) {
       maintenanceRecords.value = res.data || []
     }
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '维保记录加载失败')
+    ElMessage.error(getErrorMessage(error, '维保记录加载失败'))
   }
 }
 
 onMounted(() => {
   refreshData()
 })
+
+watch(diagnosisVisible, visible => { if (!visible) diagnosisController?.abort() })
+onUnmounted(() => diagnosisController?.abort())
 </script>
 
 <style scoped>
