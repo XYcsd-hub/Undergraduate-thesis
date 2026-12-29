@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: campus-ebike-backend
+  profiles:
+    default: dev
+  jackson:
+    time-zone: Asia/Shanghai
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
+
+server:
+  port: ${SERVER_PORT:8080}
+
+app:
+  security:
+    jwt:
+      secret: ${JWT_SECRET:}
+      expiration-minutes: ${JWT_EXPIRATION_MINUTES:120}
+    login:
+      # Q-14（ADR-015）：单实例内存滑动窗口限流。
+      max-failures: ${LOGIN_MAX_FAILURES:5}
+      window-minutes: ${LOGIN_LOCK_WINDOW_MINUTES:15}
+      lock-minutes: ${LOGIN_LOCK_MINUTES:15}
+  file:
+    root: ${FILE_STORAGE_ROOT:./data/files}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+  geofence:
+    # Q-08（ADR-012）：容差 20 米仅对允许停车区边界生效；禁停区不设容差。
+    tolerance-meters: ${GEOFENCE_TOLERANCE_METERS:20}
+  simulation:
+    enabled: ${VEHICLE_SIMULATION_ENABLED:false}
+    interval-ms: ${VEHICLE_SIMULATION_INTERVAL_MS:5000}
+  vehicle:
+    # Q-03（ADR-012）：超过 3 个 5 秒刷新周期未更新位置即标记失联。
+    stale-after-seconds: ${VEHICLE_STALE_AFTER_SECONDS:15}
+  reservation:
+    # Q-04（ADR-012）：预约保留 15 分钟。
+    hold-minutes: ${RESERVATION_HOLD_MINUTES:15}
+    expire-job-enabled: ${RESERVATION_EXPIRE_JOB_ENABLED:true}
+  dispatch:
+    # Q-06（ADR-012）：缺车阈值 2、盈余阈值 3、最低调度电量 30%。
+    shortage-threshold: ${DISPATCH_SHORTAGE_THRESHOLD:2}
+    surplus-threshold: ${DISPATCH_SURPLUS_THRESHOLD:3}
+    min-battery-level: ${DISPATCH_MIN_BATTERY_LEVEL:30}
+  bootstrap:
+    admin:
+      username: ${BOOTSTRAP_ADMIN_USERNAME:}
+      password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+      display-name: ${BOOTSTRAP_ADMIN_DISPLAY_NAME:管理员}

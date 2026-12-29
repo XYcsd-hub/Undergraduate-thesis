@@ -1,0 +1,11 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="后端 Backend" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
+    <module name="campus-ebike-backend" />
+    <option name="SPRING_BOOT_MAIN_CLASS" value="com.jinjiang.ebike.CampusEbikeBackendApplication" />
+    <option name="ACTIVE_PROFILES" value="dev" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/backend" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

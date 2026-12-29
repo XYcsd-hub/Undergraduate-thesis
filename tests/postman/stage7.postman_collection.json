@@ -1,0 +1,678 @@
+{
+  "info": {
+    "name": "校园共享电动车运维调度管理系统 - Stage 7 回归",
+    "description": "阶段七接口回归集合。请在隔离测试库和测试后端上运行，脚本会创建测试区域、车辆、预约租还、工单、告警等数据。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{adminToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.collectionVariables.get('pmLng')) { const n = Math.floor(Math.random() * 700) + 1; const lng = 100 + n * 0.001; const lat = 27 + n * 0.001; pm.collectionVariables.set('pmLng', lng.toFixed(3)); pm.collectionVariables.set('pmLat', lat.toFixed(3)); pm.collectionVariables.set('pmLng2', (lng + 0.01).toFixed(3)); pm.collectionVariables.set('pmLat2', (lat + 0.01).toFixed(3)); pm.collectionVariables.set('pmCenterLng', (lng + 0.005).toFixed(3)); pm.collectionVariables.set('pmCenterLat', (lat + 0.005).toFixed(3)); }",
+          "const d = new Date();",
+          "const pad = (v) => String(v).padStart(2, '0');",
+          "const date = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());",
+          "pm.collectionVariables.set('today', date);",
+          "pm.collectionVariables.set('localNow', date + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()));"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 健康检查",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+              "const json = pm.response.json();",
+              "pm.test('code 0 and UP', function () { pm.expect(json.code).to.eql(0); pm.expect(json.data.status).to.eql('UP'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 管理员登录",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\":\"{{adminUsername}}\",\"password\":\"{{adminPassword}}\"}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+              "const json = pm.response.json();",
+              "pm.test('login returns token without password', function () { pm.expect(json.code).to.eql(0); pm.expect(json.data.token).to.be.a('string'); pm.expect(pm.response.text()).to.not.include('\"password\"'); });",
+              "pm.collectionVariables.set('adminToken', json.data.token);",
+              "pm.collectionVariables.set('adminUserId', json.data.user.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 当前登录用户",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/auth/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and roles loaded', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.user.id).to.eql(Number(pm.collectionVariables.get('adminUserId'))); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 未登录访问受保护接口被拒绝",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "url": "{{baseUrl}}/users"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 401 and code 40101', function () { pm.response.to.have.status(401); const json = pm.response.json(); pm.expect(json.code).to.eql(40101); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 创建站点区域",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"PM站-{{runId}}-{{$timestamp}}\",\"areaType\":\"STATION\",\"capacity\":10,\"boundary\":[{\"lng\":{{pmLng}},\"lat\":{{pmLat}}},{\"lng\":{{pmLng2}},\"lat\":{{pmLat}}},{\"lng\":{{pmLng2}},\"lat\":{{pmLat2}}},{\"lng\":{{pmLng}},\"lat\":{{pmLat2}}}]}"
+        },
+        "url": "{{baseUrl}}/areas"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and id saved', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.id).to.be.a('number'); pm.collectionVariables.set('areaId', json.data.id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 创建车辆",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"vehicleNo\":\"PM-{{runId}}-{{$timestamp}}\",\"currentAreaId\":{{areaId}}}"
+        },
+        "url": "{{baseUrl}}/vehicles"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and vehicle saved', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.status).to.eql('AVAILABLE'); pm.collectionVariables.set('vehicleId', json.data.id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 上报车辆状态",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"longitude\":{{pmCenterLng}},\"latitude\":{{pmCenterLat}},\"batteryLevel\":80,\"faultFlag\":0,\"reportedAt\":\"{{localNow}}\",\"dataSource\":\"MANUAL\"}"
+        },
+        "url": "{{baseUrl}}/vehicles/{{vehicleId}}/status"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and location updated', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.batteryLevel).to.eql(80); pm.expect(json.data.longitude).to.be.a('number'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 查询实时车辆列表",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/vehicles/live?areaId={{areaId}}&batteryMin=30"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and vehicle present', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); const id = Number(pm.collectionVariables.get('vehicleId')); pm.expect(json.data.some((item) => item.id === id)).to.eql(true); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 预约车辆",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"vehicleId\":{{vehicleId}},\"areaId\":{{areaId}}}"
+        },
+        "url": "{{baseUrl}}/reservations"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and ACTIVE', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.status).to.eql('ACTIVE'); pm.collectionVariables.set('reservationId', json.data.id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 开始租车",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"vehicleId\":{{vehicleId}},\"reservationId\":{{reservationId}}}"
+        },
+        "url": "{{baseUrl}}/rentals"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and IN_PROGRESS', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.status).to.eql('IN_PROGRESS'); pm.collectionVariables.set('rentalId', json.data.id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 区域内还车",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"longitude\":{{pmCenterLng}},\"latitude\":{{pmCenterLat}}}"
+        },
+        "url": "{{baseUrl}}/rentals/{{rentalId}}/finish"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and within allowed area', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.withinAllowedArea).to.eql(true); pm.expect(json.data.rental.status).to.eql('COMPLETED'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 提交故障上报",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"vehicleId\":{{vehicleId}},\"faultType\":\"BRAKE\",\"description\":\"Postman 回归：刹车异常\",\"longitude\":{{pmCenterLng}},\"latitude\":{{pmCenterLat}}}"
+        },
+        "url": "{{baseUrl}}/fault-reports"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and auto work order', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.status).to.eql('IN_WORK_ORDER'); pm.collectionVariables.set('faultId', json.data.id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 查询自动生成的工单",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/work-orders?page=1&size=20&vehicleId={{vehicleId}}&sourceType=FAULT_REPORT"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and work order found', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.list.length).to.be.above(0); const order = json.data.list.find((item) => item.sourceId === Number(pm.collectionVariables.get('faultId'))) || json.data.list[0]; pm.collectionVariables.set('workOrderId', order.id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13b 注册验收账号",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\":\"pmverify_{{runId}}\",\"displayName\":\"Postman验收人\",\"password\":\"Pm#Verify123\",\"confirmPassword\":\"Pm#Verify123\"}"
+        },
+        "url": "{{baseUrl}}/auth/register"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and USER role', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.roles[0].code).to.eql('USER'); pm.collectionVariables.set('verifyUserId', json.data.id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 指派维修工单",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"assigneeId\":{{verifyUserId}}}"
+        },
+        "url": "{{baseUrl}}/work-orders/{{workOrderId}}/assign"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and ASSIGNED', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.status).to.eql('ASSIGNED'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 开始维修",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action\":\"START\"}"
+        },
+        "url": "{{baseUrl}}/work-orders/{{workOrderId}}/transitions"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and REPAIRING', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.status).to.eql('REPAIRING'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 完成维修",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action\":\"COMPLETE\",\"repairResult\":\"Postman 回归：已更换刹车片\"}"
+        },
+        "url": "{{baseUrl}}/work-orders/{{workOrderId}}/transitions"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and PENDING_VERIFY', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.status).to.eql('PENDING_VERIFY'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17 验收维修工单",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action\":\"VERIFY\"}"
+        },
+        "url": "{{baseUrl}}/work-orders/{{workOrderId}}/transitions"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and COMPLETED', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.status).to.eql('COMPLETED'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18 查询已关闭故障",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/fault-reports?page=1&size=20&status=CLOSED"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and fault closed', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); const id = Number(pm.collectionVariables.get('faultId')); pm.expect(json.data.list.some((item) => item.id === id)).to.eql(true); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "19 手工登记充电异常告警",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"alertType\":\"CHARGING_ANOMALY\",\"vehicleId\":{{vehicleId}},\"areaId\":{{areaId}},\"description\":\"Postman 回归：充电异常\"}"
+        },
+        "url": "{{baseUrl}}/alerts"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and OPEN', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.status).to.eql('OPEN'); pm.collectionVariables.set('alertId', json.data.id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20 处理充电异常告警",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"HANDLED\",\"handleResult\":\"Postman 回归：已处理\"}"
+        },
+        "url": "{{baseUrl}}/alerts/{{alertId}}/handle"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and HANDLED', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.status).to.eql('HANDLED'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "21 查询调度库存",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/dispatch/inventory"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and array', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data).to.be.an('array'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "22 查询运营看板",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/dashboard/overview?startDate={{today}}&endDate={{today}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and overview returned', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.period.startDate).to.eql(pm.collectionVariables.get('today')); pm.expect(json.data.workOrderStats.total).to.be.at.least(1); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "23 上传图片",
+      "request": {
+        "method": "POST",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "tests/postman/fixture.png"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/files"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and file id saved', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); pm.expect(json.data.contentType).to.eql('image/png'); pm.collectionVariables.set('fileId', json.data.id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "24 鉴权下载图片",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/files/{{fileId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200 and image content type', function () { pm.response.to.have.status(200); pm.expect(pm.response.headers.get('Content-Type')).to.include('image/png'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "25 退出登录（无状态）",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/logout"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); const json = pm.response.json(); pm.expect(json.code).to.eql(0); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
